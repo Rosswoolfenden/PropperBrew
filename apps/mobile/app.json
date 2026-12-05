@@ -13,6 +13,9 @@
     "android": {
       "package": "uk.co.propperbrew.app"
     },
+    "web": {
+      "output": "single"
+    },
     "plugins": [
       "expo-router",
       [
@@ -24,7 +27,8 @@
       "expo-notifications",
       "expo-font",
       "expo-splash-screen",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

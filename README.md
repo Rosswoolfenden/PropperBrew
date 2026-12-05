@@ -6,7 +6,7 @@ Vivino for UK specialty coffee: reviews, community brew recipes, a bag scanner, 
 apps/
   api/                Hono + tRPC on Node. Shopify OAuth & webhooks, Claude enrichment, jobs. Deploys to Fly (lhr).
   web/                Next.js 16 (App Router). SSR bean pages with Product JSON-LD for SEO.
-  mobile/             Expo SDK 57 + Expo Router. Discover, bag scanner, bean page, shelf.
+  mobile/             Expo SDK 58 + Expo Router. Discover, bag scanner, bean page, shelf.
   shopify-connector/  Shopify CLI app config only (shopify.app.toml). The backend lives in apps/api.
 packages/
   shared/             Zod schemas, enums, rest-window + formatting helpers (used everywhere).
@@ -19,6 +19,7 @@ supabase/             Local Postgres 17, auth, storage.
 Accounts and keys still to set up (Shopify, Stripe, Supabase, app stores…) are listed in [SETUP.md](SETUP.md).
 
 ```sh
+nvm use                          # Node 24 (.nvmrc); Expo SDK 58 needs Node 22.13 or later
 corepack enable                  # provides pnpm (version pinned in package.json)
 pnpm install
 cp .env.example .env             # fill in TOKEN_ENCRYPTION_KEY (openssl rand -base64 32), Shopify + Anthropic keys

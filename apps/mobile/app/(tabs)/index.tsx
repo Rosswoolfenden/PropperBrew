@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useRef } from "react";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { FollowingSection, NewArrivals, RoasterCollection, RoasterRow, RoasterSpotlight } from "@/discover";
 import { fonts, themed, useColors } from "@/theme";
 import { useTRPC } from "@/trpc";
@@ -16,7 +16,7 @@ export default function DiscoverScreen() {
   const styles = useStyles();
   const colors = useColors();
   const roasters = useQuery(trpc.roasters.discover.queryOptions({}));
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const rowOffsets = useRef(new Map<string, number>());
 
   const jumpTo = (roasterId: string) => {

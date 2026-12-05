@@ -8,6 +8,14 @@ let signedOutOnPurpose = false;
 let hadSession = false;
 let droppedUnasked = false;
 
+/** Screens showing "you've been signed out", re-rendered when that changes. */
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((listener) => listener());
+export const onSessionEndedChange = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
 /**
  * AsyncStorage, noticing when a stored session goes away without them signing out (it ran out or
  * was revoked), so the sign-in screen can say so. Done here rather than with an auth event,
@@ -16,7 +24,10 @@ let droppedUnasked = false;
 const storage = {
   getItem: async (key: string) => {
     const value = await AsyncStorage.getItem(key);
-    if (value && key.endsWith("-auth-token")) hadSession = true;
+    if (value && key.endsWith("-auth-token")) {
+      hadSession = true;
+      changed();
+    }
     return value;
   },
   setItem: (key: string, value: string) => {
@@ -24,11 +35,15 @@ const storage = {
       hadSession = true;
       signedOutOnPurpose = false;
       droppedUnasked = false;
+      changed();
     }
     return AsyncStorage.setItem(key, value);
   },
   removeItem: (key: string) => {
-    if (key.endsWith("-auth-token") && !signingOut) droppedUnasked = true;
+    if (key.endsWith("-auth-token") && !signingOut) {
+      droppedUnasked = true;
+      changed();
+    }
     return AsyncStorage.removeItem(key);
   },
 };
@@ -45,6 +60,7 @@ export const supabase = createClient(
 export async function signOut() {
   signingOut = true;
   signedOutOnPurpose = true;
+  changed();
   try {
     await supabase.auth.signOut();
   } finally {

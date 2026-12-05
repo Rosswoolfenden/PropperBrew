@@ -11,8 +11,10 @@ import { HeaderIcon } from "@/ui";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
 const icon = (name: IconName) =>
+  // The tab bar passes our theme's colours, which are plain strings; the icons' types don't take
+  // React Native's wider ColorValue.
   function TabIcon({ color }: { color: ColorValue }) {
-    return <MaterialIcons name={name} size={24} color={color} />;
+    return <MaterialIcons name={name} size={24} color={typeof color === "string" ? color : undefined} />;
   };
 const scan = () => <HeaderIcon icon="photo-camera" label="Scan a bag" onPress={() => router.push("/scan")} />;
 
@@ -73,8 +75,9 @@ export default function TabsLayout() {
           tabBarIcon: icon("shopping-bag"),
           tabBarBadge: basket.count > 0 ? basket.count : undefined,
           tabBarAccessibilityLabel: `Basket, ${basket.count} ${basket.count === 1 ? "item" : "items"}`,
-          // Only where coffees can be bought here.
-          href: basket.enabled ? undefined : null,
+          // Only where coffees can be bought here. Just the button is hidden: `href: null` would make
+          // /basket redirect home, including while we're still finding out if checkout is on.
+          tabBarItemStyle: basket.enabled ? undefined : { display: "none" },
         }}
       />
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person"), tabBarAccessibilityLabel: "Profile" }} />

@@ -956,8 +956,11 @@ test.describe("accounts", () => {
     await page.goto("/sign-in");
     await signInWithForm(page, user.email, user.password);
     await expect(page).toHaveURL("/");
-    await page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.endsWith("-auth-token"))!;
+    // The stored session has run out by the time the app next starts. Changed as the next page
+    // loads, before the app does: changed under the open app, it can drop it before the reload.
+    await page.addInitScript(() => {
+      const key = Object.keys(localStorage).find((k) => k.endsWith("-auth-token"));
+      if (!key) return;
       const session = JSON.parse(localStorage.getItem(key)!);
       localStorage.setItem(key, JSON.stringify({ ...session, expires_at: 1, refresh_token: "revoked" }));
     });

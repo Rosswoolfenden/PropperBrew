@@ -3,7 +3,8 @@ import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { Text } from "react-native";
+import { Platform, Text } from "react-native";
+import { enableScreens } from "react-native-screens";
 import { fontAssets, fonts, useColors } from "@/theme";
 import { PushRegistration } from "@/push";
 import { ApiProvider } from "@/trpc";
@@ -12,6 +13,10 @@ import { HeaderIcon } from "@/ui";
 const BRAND = "PropperBrew";
 
 SplashScreen.preventAutoHideAsync();
+
+// On the web, SDK 58's tab view leaves the tabs you've left on the page behind the current one,
+// where screen readers still find them. With screens enabled they're hidden, as before.
+if (Platform.OS === "web") enableScreens(true);
 
 export default function RootLayout() {
   const colors = useColors();

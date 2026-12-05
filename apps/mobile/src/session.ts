@@ -1,6 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
-import { useEffect, useState } from "react";
-import { sessionEndedUnasked, signOut, supabase } from "./supabase";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { onSessionEndedChange, sessionEndedUnasked, signOut, supabase } from "./supabase";
 
 export { signOut };
 
@@ -26,6 +26,9 @@ export function useSession() {
     };
   }, []);
 
+  // Re-rendered when the stored session goes away, which can happen after the last render.
+  const endedUnasked = useSyncExternalStore(onSessionEndedChange, sessionEndedUnasked, sessionEndedUnasked);
+
   /** Their session ran out or was revoked (not a sign-out they asked for). */
-  return { session, ready, expired: ready && !session && sessionEndedUnasked() };
+  return { session, ready, expired: ready && !session && endedUnasked };
 }

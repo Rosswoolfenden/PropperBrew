@@ -37,7 +37,7 @@ export default function NotificationsScreen() {
       keyExtractor={(n) => n.id}
       contentContainerStyle={styles.list}
       ListHeaderComponent={
-        list.data.unread > 0 ? <Button label="Mark all as read" variant="text" onPress={() => markRead.mutate({})} style={{ alignSelf: "flex-end" }} /> : null
+        list.data.unread > 0 ? <Button label="Mark all as read" variant="text" onPress={() => markRead.mutate({})} style={{ alignSelf: "flex-end" }} /> : undefined
       }
       ListEmptyComponent={<Body muted>Nothing yet. Follow a roaster to hear about their new coffees.</Body>}
       renderItem={({ item: n }) => (

@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import Constants, { ExecutionEnvironment } from "expo-constants";
+import { isRunningInExpoGo } from "expo";
+import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
@@ -10,7 +11,7 @@ import { useTRPC } from "./trpc";
  * Push needs a development or store build: Expo Go doesn't have the native module (importing it
  * there crashes the app), and the web build has no push. So it's only loaded where it can work.
  */
-const canPush = Platform.OS !== "web" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+const canPush = Platform.OS !== "web" && !isRunningInExpoGo();
 const loadNotifications = () => import("expo-notifications");
 
 /**
