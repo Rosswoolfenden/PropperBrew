@@ -5,7 +5,7 @@ import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular"
 import { Newsreader_400Regular_Italic } from "@expo-google-fonts/newsreader/400Regular_Italic";
 import { palette, type Palette } from "@propperbrew/shared";
 import { useMemo } from "react";
-import { useColorScheme } from "react-native";
+import { useScheme } from "./appearance";
 
 /** Pass to `useFonts` in the root layout. Keys are the family names used in styles. */
 export const fontAssets = {
@@ -27,7 +27,7 @@ export const fonts = {
 } as const satisfies Record<string, keyof typeof fontAssets>;
 
 export function useColors(): Palette {
-  return palette[useColorScheme() === "dark" ? "dark" : "light"];
+  return palette[useScheme()];
 }
 
 /** `const useStyles = themed((c) => StyleSheet.create({...}))` — recomputed only when the scheme flips. */

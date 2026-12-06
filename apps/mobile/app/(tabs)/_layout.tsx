@@ -17,6 +17,7 @@ const icon = (name: IconName) =>
     return <MaterialIcons name={name} size={24} color={typeof color === "string" ? color : undefined} />;
   };
 const scan = () => <HeaderIcon icon="photo-camera" label="Scan a bag" onPress={() => router.push("/scan")} />;
+const menu = () => <HeaderIcon icon="menu" label="Menu" onPress={() => router.push("/settings")} />;
 
 /** The bell on Explore, with how many notifications are unread. */
 function Bell() {
@@ -80,7 +81,7 @@ export default function TabsLayout() {
           tabBarItemStyle: basket.enabled ? undefined : { display: "none" },
         }}
       />
-      <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person"), tabBarAccessibilityLabel: "Profile" }} />
+      <Tabs.Screen name="profile" options={{ title: "Profile", headerRight: menu, tabBarIcon: icon("person"), tabBarAccessibilityLabel: "Profile" }} />
     </Tabs>
   );
 }

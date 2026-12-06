@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { Platform, Text } from "react-native";
 import { enableScreens } from "react-native-screens";
+import { useAppearance, useScheme } from "@/appearance";
 import { fontAssets, fonts, useColors } from "@/theme";
 import { PushRegistration } from "@/push";
 import { ApiProvider } from "@/trpc";
@@ -20,18 +21,21 @@ if (Platform.OS === "web") enableScreens(true);
 
 export default function RootLayout() {
   const colors = useColors();
+  const scheme = useScheme();
+  // Read before the first screen, so a chosen appearance doesn't flash the other one first.
+  const { loaded: appearanceLoaded } = useAppearance();
   // Fall back to system fonts rather than hang on the splash screen if loading fails.
   const [loaded, error] = useFonts(fontAssets);
 
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    if ((loaded || error) && appearanceLoaded) SplashScreen.hideAsync();
+  }, [loaded, error, appearanceLoaded]);
 
-  if (!loaded && !error) return null;
+  if ((!loaded && !error) || !appearanceLoaded) return null;
 
   return (
     <ApiProvider>
-      <StatusBar style="auto" />
+      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <PushRegistration />
       <Stack
         screenOptions={{
@@ -54,6 +58,7 @@ export default function RootLayout() {
         <Stack.Screen name="orders" options={{ title: "Your orders" }} />
         <Stack.Screen name="account" options={{ title: "Account" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="subscribe" options={{ title: "Subscribe" }} />
         <Stack.Screen name="subscriptions" options={{ title: "Subscriptions" }} />
         <Stack.Screen

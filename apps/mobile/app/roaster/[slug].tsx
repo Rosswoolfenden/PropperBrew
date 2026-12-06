@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { formatPriceFrom, humanize, notesSentence, radius } from "@propperbrew/shared";
 import { FollowButton } from "@/follow";
 import { ReportButton } from "@/report";
 import { useSession } from "@/session";
+import { useScheme } from "@/appearance";
 import { fonts, themed, useColors } from "@/theme";
 import { useTRPC } from "@/trpc";
 import { Body, Button, Chip, Eyebrow, Frame, GUTTER, Headline, Loading, Rating, Stars } from "@/ui";
@@ -22,7 +23,7 @@ export default function RoasterScreen() {
   const mine = useQuery({ ...trpc.roasterReviews.mine.queryOptions({ roasterId: roaster.data?.id ?? "" }), enabled: !!roaster.data && !!session });
   const styles = useStyles();
   const colors = useColors();
-  const dark = useColorScheme() === "dark";
+  const dark = useScheme() === "dark";
 
   if (roaster.isPending) return <Loading />;
   if (!roaster.data) return <Body style={{ padding: GUTTER }}>Roaster not found.</Body>;

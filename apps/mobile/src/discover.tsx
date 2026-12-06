@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
 import { useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useScheme } from "./appearance";
 import { fonts, themed, useColors } from "./theme";
 import { useSession } from "./session";
 import { useTRPC, type RouterOutputs } from "./trpc";
@@ -77,7 +78,7 @@ export function RoasterSpotlight({ roasters, onSelect }: { roasters: DiscoverRoa
 function SpotlightCard({ roaster, width }: { roaster: DiscoverRoaster; width: number }) {
   const styles = useStyles();
   const colors = useColors();
-  const dark = useColorScheme() === "dark";
+  const dark = useScheme() === "dark";
   // Design: primary at 60% over the photo in light mode, near-black at 90% in dark.
   const scrim = dark ? `${colors.surface}E6` : `${colors.primary}99`;
   const ink = dark ? colors.onSurface : "#ffffff";

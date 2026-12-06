@@ -199,6 +199,65 @@ test.describe("discover", () => {
   });
 });
 
+test.describe("settings", () => {
+  const LIGHT = { headline: "rgb(51, 69, 55)", surface: "rgb(252, 249, 244)" };
+  const DARK = { headline: "rgb(235, 232, 227)", surface: "rgb(28, 28, 25)" };
+  const option = (page: Page, name: string) =>
+    page.getByRole("radiogroup", { name: "Appearance" }).getByRole("radio", { name, exact: true });
+
+  /** Explore's headline and screen background are in this palette. */
+  async function expectPalette(page: Page, colors: typeof LIGHT) {
+    const headline = screenHeading(page, "The Collection");
+    await expect(headline).toBeVisible();
+    await expect.poll(() => style(headline, "color")).toBe(colors.headline);
+    const surface = await page.evaluate(
+      (bg) => [...document.querySelectorAll("div")].some((el) => getComputedStyle(el).backgroundColor === bg),
+      colors.surface,
+    );
+    expect(surface).toBe(true);
+  }
+
+  test("the menu on Profile opens Settings, which matches the phone to start with", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Profile" }).click();
+    await page.getByRole("button", { name: "Menu" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL("/settings");
+    await expect(page.getByRole("region", { name: "Appearance" })).toBeVisible();
+    await expect(option(page, "Match my phone")).toHaveAttribute("aria-checked", "true");
+    await expect(option(page, "Light")).toHaveAttribute("aria-checked", "false");
+    await expect(option(page, "Dark")).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("dark stays dark on a light phone, and is remembered", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/settings");
+    await option(page, "Dark").click();
+    await expect(option(page, "Dark")).toHaveAttribute("aria-checked", "true");
+    await expect(option(page, "Match my phone")).toHaveAttribute("aria-checked", "false");
+
+    await page.goto("/");
+    await expectPalette(page, DARK);
+    await page.reload();
+    await expectPalette(page, DARK);
+  });
+
+  test("light stays light on a dark phone, and matching the phone follows it again", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/settings");
+    await option(page, "Light").click();
+    await page.goto("/");
+    await expectPalette(page, LIGHT);
+
+    await page.goto("/settings");
+    await expect(option(page, "Light")).toHaveAttribute("aria-checked", "true");
+    await option(page, "Match my phone").click();
+    await page.goto("/");
+    await expectPalette(page, DARK);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expectPalette(page, LIGHT);
+  });
+});
+
 test.describe("search", () => {
   const results = (page: Page) => page.getByRole("list", { name: "Results" }).filter({ visible: true }).getByRole("listitem");
   const status = (page: Page) => page.getByRole("status").filter({ visible: true });
