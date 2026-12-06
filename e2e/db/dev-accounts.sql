@@ -52,3 +52,43 @@ insert into public.brews (id, user_id, coffee_bean_id, shelf_entry_id, brew_meth
    '00000000-0000-4000-8000-0000000ad003', 'v60', 150, 250, 95, 'Baratza Encore', '16', 180, 5,
    'Tomato-y in the best way, then blackcurrant and a long finish.', now() - interval '12 days')
 on conflict (id) do nothing;
+
+-- Order history: delivered, on its way, and just placed (from two roasters). 12% fee, £3.95 postage.
+insert into public.checkouts (id, user_id, status, total_pence, email, shipping_address, paid_at, created_at, updated_at) values
+  ('7f3a91c2-5b1e-4d6a-9c3e-0000000ad201', '00000000-0000-4000-8000-0000000000ad', 'paid', 2745, 'admin@admin.com',
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '12 days', now() - interval '12 days', now() - interval '12 days'),
+  ('2c8e4b7d-91a0-4f3b-8e21-0000000ad202', '00000000-0000-4000-8000-0000000000ad', 'paid', 3195, 'admin@admin.com',
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '3 days', now() - interval '3 days', now() - interval '3 days'),
+  ('b95f0e13-6c2d-4a87-b4f0-0000000ad203', '00000000-0000-4000-8000-0000000000ad', 'paid', 5940, 'admin@admin.com',
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '1 day', now() - interval '1 day', now() - interval '1 day')
+on conflict (id) do nothing;
+
+insert into public.orders (id, checkout_id, user_id, roaster_id, status, subtotal_pence, shipping_pence, platform_fee_pence,
+  shopify_order_name, shipping_address, created_at, updated_at) values
+  ('00000000-0000-4000-8000-0000000ad301', '7f3a91c2-5b1e-4d6a-9c3e-0000000ad201', '00000000-0000-4000-8000-0000000000ad',
+   '00000000-0000-4000-8000-000000000100', 'fulfilled', 2350, 395, 282, '#1042',
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '12 days', now() - interval '10 days'),
+  ('00000000-0000-4000-8000-0000000ad302', '2c8e4b7d-91a0-4f3b-8e21-0000000ad202', '00000000-0000-4000-8000-0000000000ad',
+   '00000000-0000-4000-8000-000000000110', 'pushed_to_shopify', 2800, 395, 336, '#2117',
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '3 days', now() - interval '3 days'),
+  ('00000000-0000-4000-8000-0000000ad303', 'b95f0e13-6c2d-4a87-b4f0-0000000ad203', '00000000-0000-4000-8000-0000000000ad',
+   '00000000-0000-4000-8000-000000000110', 'paid', 950, 395, 114, null,
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '1 day', now() - interval '1 day'),
+  ('00000000-0000-4000-8000-0000000ad304', 'b95f0e13-6c2d-4a87-b4f0-0000000ad203', '00000000-0000-4000-8000-0000000000ad',
+   '00000000-0000-4000-8000-000000000100', 'paid', 4200, 395, 504, null,
+   '{"name":"Admin","line1":"1 Test Street","city":"Leeds","postcode":"LS1 4AP"}', now() - interval '1 day', now() - interval '1 day')
+on conflict (id) do nothing;
+
+-- Variants' ids differ between databases, so they're looked up by coffee and size.
+insert into public.order_lines (id, order_id, shopify_variant_row_id, quantity, unit_price_pence, title)
+select l.id::uuid, l.order_id::uuid, v.id, l.quantity, v.price_pence, b.name || ' · ' || v.title
+from (values
+  ('00000000-0000-4000-8000-0000000ad401', '00000000-0000-4000-8000-0000000ad301', '00000000-0000-4000-8000-000000000201', '250g / Wholebean', 1),
+  ('00000000-0000-4000-8000-0000000ad402', '00000000-0000-4000-8000-0000000ad301', '00000000-0000-4000-8000-000000000202', '250g / Wholebean', 1),
+  ('00000000-0000-4000-8000-0000000ad403', '00000000-0000-4000-8000-0000000ad302', '00000000-0000-4000-8000-000000000211', '250g / Wholebean', 2),
+  ('00000000-0000-4000-8000-0000000ad404', '00000000-0000-4000-8000-0000000ad303', '00000000-0000-4000-8000-000000000212', '250g / Wholebean', 1),
+  ('00000000-0000-4000-8000-0000000ad405', '00000000-0000-4000-8000-0000000ad304', '00000000-0000-4000-8000-000000000201', '1kg / Wholebean', 1)
+) as l(id, order_id, bean_id, size, quantity)
+join public.shopify_variants v on v.coffee_bean_id = l.bean_id::uuid and v.title = l.size
+join public.coffee_beans b on b.id = v.coffee_bean_id
+on conflict (id) do nothing;

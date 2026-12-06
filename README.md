@@ -168,7 +168,7 @@ Signing in works for real: compose runs Supabase's auth service (`auth`, GoTrue)
 | `ben@example.com` | Coffee drinker |
 | `roaster@north-star.test` | Business account, owner of North Star Coffee Roasters |
 
-For trying things out, there's also `admin@admin.com` with the password `admin`: a coffee drinker with a shelf (one bag resting, one at its peak, one finished) and six brews on a Baratza Encore (`e2e/db/dev-accounts.sql`, loaded unless `DEV_ACCOUNTS=false`; the e2e tests leave it out). On a database that's already set up, `docker compose run --rm migrate` adds it.
+For trying things out, there's also `admin@admin.com` with the password `admin`: a coffee drinker with a shelf (one bag resting, one at its peak, one finished), six brews on a Baratza Encore and three orders (delivered, on its way, and one from two roasters) (`e2e/db/dev-accounts.sql`, loaded unless `DEV_ACCOUNTS=false`; the e2e tests leave it out). On a database that's already set up, `docker compose run --rm migrate` adds it.
 
 Shopify sync and the bag scanner need real credentials, so they won't work here. In-app checkout is off too, so every "Order" button goes to the roaster's Shopify store. To try it, start the preview with Stripe test keys, `STRIPE_SECRET_KEY=sk_test_… STRIPE_WEBHOOK_SECRET=whsec_… pnpm demo`. Hackney Heights' sample Stripe account isn't real, so set up payouts for North Star from its dashboard instead. Paying works without forwarding webhooks, but creating orders in Shopify needs a real store. `docker compose down -v` discards the data, and the next start reseeds it. The `migrate` service applies `supabase/migrations` and the seed after the auth service has created its tables, and records what it applied.
 

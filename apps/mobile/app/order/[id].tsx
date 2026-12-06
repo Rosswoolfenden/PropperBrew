@@ -75,7 +75,8 @@ export default function OrderScreen() {
         <Eyebrow>What you ordered</Eyebrow>
         {o.orders.map((r) => (
           <View key={r.id} style={{ gap: 8 }}>
-            <View style={styles.row}>
+            {/* The status under the roaster's name: side by side, a long name pushed it off the card. */}
+            <View style={{ gap: 2 }}>
               <Text style={styles.roaster}>{r.roaster.name}</Text>
               {o.status === "paid" && ORDER_STATUS[r.status] && (
                 <Body italic muted style={{ fontSize: 14 }}>
