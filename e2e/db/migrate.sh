@@ -23,4 +23,6 @@ apply() {
 
 for migration in /migrations/*.sql; do apply "$migration"; done
 apply /fixtures/seed.sql
+# A ready-made account for trying things locally (admin@admin.com / admin); the e2e tests skip it.
+if [ "${DEV_ACCOUNTS:-false}" = "true" ]; then apply /fixtures/dev-accounts.sql; fi
 echo "Database ready."

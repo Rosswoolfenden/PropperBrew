@@ -160,13 +160,15 @@ pnpm demo        # or: docker compose up --build
 
 The sample coffees have photos (from the Stitch designs) in `apps/api/public/mock`, served by the API at `/mock/*`. This starts the website on http://localhost:3000, the app's web build on http://localhost:8081 and the API on http://localhost:4000, with sample coffees from `e2e/db/seed.sql`. If those ports are in use, set `WEB_PORT`, `MOBILE_PORT` or `API_PORT`.
 
-Signing in works for real: compose runs Supabase's auth service (`auth`, GoTrue) behind a small gateway (`gateway`, `supabase/local/gateway.conf`) at http://127.0.0.1:54321, the address the apps use by default. New accounts confirm their email as in production. Nothing is really sent: Mailpit catches it all, and its inbox is at http://localhost:54324 (`MAIL_PORT`). Sample accounts, already confirmed, all with the password `password123`:
+Signing in works for real: compose runs Supabase's auth service (`auth`, GoTrue) behind a small gateway (`gateway`, `supabase/local/gateway.conf`) at http://127.0.0.1:54321, the address the apps use by default. New accounts can sign in straight away until email sending is set up (`SKIP_EMAIL_CONFIRMATION=false` makes them confirm their email, as in production). Nothing is really sent: Mailpit catches it all, and its inbox is at http://localhost:54324 (`MAIL_PORT`). Sample accounts, already confirmed, all with the password `password123`:
 
 | Email | Account |
 |---|---|
 | `alice@example.com` | Coffee drinker with a shelf, reviews and recipes |
 | `ben@example.com` | Coffee drinker |
 | `roaster@north-star.test` | Business account, owner of North Star Coffee Roasters |
+
+For trying things out, there's also `admin@admin.com` with the password `admin`: a coffee drinker with a shelf (one bag resting, one at its peak, one finished) and six brews on a Baratza Encore (`e2e/db/dev-accounts.sql`, loaded unless `DEV_ACCOUNTS=false`; the e2e tests leave it out). On a database that's already set up, `docker compose run --rm migrate` adds it.
 
 Shopify sync and the bag scanner need real credentials, so they won't work here. In-app checkout is off too, so every "Order" button goes to the roaster's Shopify store. To try it, start the preview with Stripe test keys, `STRIPE_SECRET_KEY=sk_test_… STRIPE_WEBHOOK_SECRET=whsec_… pnpm demo`. Hackney Heights' sample Stripe account isn't real, so set up payouts for North Star from its dashboard instead. Paying works without forwarding webhooks, but creating orders in Shopify needs a real store. `docker compose down -v` discards the data, and the next start reseeds it. The `migrate` service applies `supabase/migrations` and the seed after the auth service has created its tables, and records what it applied.
 

@@ -2,7 +2,11 @@
 export const MIN_PASSWORD = 8;
 
 /** Plain words for the auth service's errors. */
-export function authMessage(error: { code?: string; message: string }) {
+export function authMessage(error: { code?: string; message: string; name?: string; status?: number }) {
+  // Never got an answer: offline, the server's down, or it took too long.
+  if (error.name === "AuthRetryableFetchError" || error.status === 0) {
+    return "We couldn't reach PropperBrew. Check your connection and try again.";
+  }
   switch (error.code) {
     case "invalid_credentials":
       return "That email and password don't match an account.";

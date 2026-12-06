@@ -98,6 +98,8 @@ services:
       POSTGRES_PASSWORD: postgres
       # Where the seeded coffee photos are served from (the API's /mock/*).
       IMAGE_BASE_URL: http://localhost:${API_PORT:-4000}
+      # admin@admin.com / admin, with a shelf and brews (e2e/db/dev-accounts.sql). The tests turn it off.
+      DEV_ACCOUNTS: ${DEV_ACCOUNTS:-true}
     volumes:
       - ./supabase/migrations:/migrations:ro
       - ./e2e/db:/fixtures:ro

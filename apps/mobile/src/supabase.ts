@@ -48,11 +48,30 @@ const storage = {
   },
 };
 
+/**
+ * Gives up on the auth service after 15 seconds, so signing in says it couldn't connect instead of
+ * waiting forever (a phone that can't reach it otherwise just hangs).
+ */
+const AUTH_TIMEOUT_MS = 15_000;
+function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
+  init?.signal?.addEventListener("abort", () => controller.abort());
+  return fetch(input, { ...init, signal: controller.signal })
+    .catch((err: unknown) => {
+      // In Expo's log, to see why a phone couldn't connect.
+      console.warn(`Couldn't reach the auth service at ${String(input).split("?")[0]}:`, err);
+      throw err;
+    })
+    .finally(() => clearTimeout(timer));
+}
+
 export const supabase = createClient(
   process.env.EXPO_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321",
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
   {
     auth: { storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+    global: { fetch: fetchWithTimeout },
   },
 );
 

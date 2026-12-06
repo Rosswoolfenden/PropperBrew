@@ -23,6 +23,8 @@ const compose = (...args: string[]) =>
       FAKE_OAUTH_PORT: String(ports.fakeOAuth),
       // New accounts confirm their email, as in production.
       SKIP_EMAIL_CONFIRMATION: "false",
+      // No ready-made admin account (dev-accounts.sql) in the tests.
+      DEV_ACCOUNTS: "false",
       JWT_SECRET: jwtSecret,
       // Seeded photo URLs point at the API under test.
       API_PORT: String(ports.api),
