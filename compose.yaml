@@ -50,9 +50,10 @@ services:
       GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_AUTH_SECRET:-}
       GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: http://127.0.0.1:${SUPABASE_PORT:-54321}/auth/v1/callback
       GOTRUE_PASSWORD_MIN_LENGTH: "8"
-      # New accounts confirm their email first, as in production. Mail goes to Mailpit
-      # (http://localhost:54324), which catches everything and sends nothing.
-      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      # New accounts can sign in straight away here, until email sending is set up (SETUP.md).
+      # SKIP_EMAIL_CONFIRMATION=false makes them confirm their email first, as in production (the
+      # e2e tests do); mail goes to Mailpit (http://localhost:54324), which catches everything.
+      GOTRUE_MAILER_AUTOCONFIRM: ${SKIP_EMAIL_CONFIRMATION:-true}
       GOTRUE_SMTP_HOST: mailpit
       GOTRUE_SMTP_PORT: "1025"
       GOTRUE_SMTP_ADMIN_EMAIL: hello@propperbrew.local

@@ -81,6 +81,7 @@ Everything is ready in the repo: `apps/api/fly.staging.toml`, `apps/web/fly.stag
 - [ ] **Email sending (SMTP)** for confirmation and reset emails, with a provider such as Postmark or Resend.
   - Add their DNS records (SPF, DKIM) to the domain.
   - Enter the SMTP details in Supabase, with the sender `hello@<your domain>`.
+  - Until then, new accounts don't confirm their email locally (`SKIP_EMAIL_CONFIRMATION`, default `true`). Once this is done, set it to `false` in `.env` so local matches production. In a Supabase project, the same switch is **Confirm email** (Authentication → Sign In / Providers → Email). Keep it on in production.
 
 - [ ] **Hosting**
   - A Fly.io account for the API (`apps/api/fly.toml` is ready).

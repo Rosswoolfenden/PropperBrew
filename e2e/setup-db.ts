@@ -21,6 +21,8 @@ const compose = (...args: string[]) =>
       SUPABASE_PORT: String(ports.supabase),
       MAIL_PORT: String(ports.mail),
       FAKE_OAUTH_PORT: String(ports.fakeOAuth),
+      // New accounts confirm their email, as in production.
+      SKIP_EMAIL_CONFIRMATION: "false",
       JWT_SECRET: jwtSecret,
       // Seeded photo URLs point at the API under test.
       API_PORT: String(ports.api),
