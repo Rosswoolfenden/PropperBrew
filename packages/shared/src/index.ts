@@ -7,3 +7,4 @@ export * from "./shopify";
 export * from "./sensory";
 export * from "./checkout";
 export * from "./auth";
+export * from "./grinders";

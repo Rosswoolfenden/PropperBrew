@@ -21,6 +21,7 @@ import { OrderForm } from "@/components/order-form";
 import { Rating, Stars } from "@/components/rating";
 import { ReportButton } from "@/components/report-button";
 import { ReviewComposer } from "@/components/review-composer";
+import { GrindDetail, YourGrinderPicker } from "@/components/your-grinder";
 import { StructuredData } from "@/components/structured-data";
 import { siteUrl } from "@/lib/site";
 import { api } from "@/lib/trpc";
@@ -150,6 +151,7 @@ export default async function BeanPage({ params }: { params: Params }) {
         <h2>Brewing guide</h2>
         {recipes.length === 0 && <p className="muted">No recipes yet — be the first to share your dial-in.</p>}
         <AddRecipe coffeeBeanId={bean.id} name={bean.name} roasterSlug={bean.roaster.slug} beanSlug={bean.slug} />
+        {recipes.some((r) => r.grind) && <YourGrinderPicker />}
         {[
           { label: "From the roaster", items: recipes.filter((r) => r.author.type === "roaster") },
           { label: "From the community", items: recipes.filter((r) => r.author.type === "user") },
@@ -189,7 +191,7 @@ export default async function BeanPage({ params }: { params: Params }) {
                       ) : null}
                       {r.grinderModel || r.grindSetting ? (
                         <Step icon="grain" title="Grind">
-                          {[r.grinderModel, r.grindSetting].filter(Boolean).join(" @ ")}
+                          <GrindDetail written={[r.grinderModel, r.grindSetting].filter(Boolean).join(" @ ")} grind={r.grind} />
                         </Step>
                       ) : null}
                     </div>

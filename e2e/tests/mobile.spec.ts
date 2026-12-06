@@ -256,6 +256,39 @@ test.describe("settings", () => {
     await page.emulateMedia({ colorScheme: "light" });
     await expectPalette(page, LIGHT);
   });
+
+  test("your grinder: recipes' grind settings are translated to it", async ({ page }) => {
+    // Alice's V60 is on a Comandante C40 at 24 clicks: 24 of 40 across 0–1090 µm is 654 µm.
+    const alices = (p: Page) => p.getByRole("link", { name: "V60 Pour-Over recipe by alice" });
+    await page.goto(beanPath);
+    await expect(alices(page)).toContainText("About 654 µm · Medium");
+    await expect(alices(page)).not.toContainText("On your");
+
+    await page.goto("/settings");
+    const grinders = page.getByRole("region", { name: "Your grinder" }).getByRole("group", { name: "Grinders" });
+    await expect(grinders.getByRole("button", { name: "Baratza Encore", exact: true })).toHaveAttribute("aria-selected", "false");
+    await grinders.getByRole("button", { name: "Baratza Encore", exact: true }).click();
+    await expect(grinders.getByRole("button", { name: "Baratza Encore", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("You brew with a Baratza Encore.")).toBeVisible();
+
+    // (654 − 250) / 23.75 ≈ 17 on an Encore, which covers 250–1200 µm over 40 steps.
+    await page.goto(beanPath);
+    await expect(alices(page)).toContainText("On your Baratza Encore: about 17");
+    await alices(page).click();
+    await expect(page.getByText("Grind size", { exact: true })).toBeVisible();
+    await expect(page.getByText("About 654 µm", { exact: true })).toBeVisible();
+    await expect(page.getByText("On your Baratza Encore", { exact: true })).toBeVisible();
+    await expect(page.getByText("About 17", { exact: true })).toBeVisible();
+
+    // Kept on the device, and tapping it again goes back to no grinder.
+    await page.goto("/settings");
+    await expect(grinders.getByRole("button", { name: "Baratza Encore", exact: true })).toHaveAttribute("aria-selected", "true");
+    await grinders.getByRole("button", { name: "Baratza Encore", exact: true }).click();
+    await expect(grinders.getByRole("button", { name: "Baratza Encore", exact: true })).toHaveAttribute("aria-selected", "false");
+    await page.goto(beanPath);
+    await expect(alices(page)).toContainText("About 654 µm · Medium");
+    await expect(alices(page)).not.toContainText("On your");
+  });
 });
 
 test.describe("search", () => {

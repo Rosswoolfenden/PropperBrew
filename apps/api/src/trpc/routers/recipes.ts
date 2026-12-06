@@ -3,26 +3,47 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { brewRecipes, coffeeBeans, profiles, recipeVotes, roasters } from "@propperbrew/db";
-import { CreateBrewRecipeInput, ListRecipesInput } from "@propperbrew/shared";
+import { CreateBrewRecipeInput, formatSetting, grindBand, grinderById, ListRecipesInput, resolveGrind, toMicrons, type ResolvedGrind } from "@propperbrew/shared";
 import { limitedProcedure, protectedProcedure, publicProcedure, router, type Context } from "../init";
 
 const grinderKey = (model?: string) => model?.trim().toLowerCase().replace(/\s+/g, " ") || null;
 
-/** The stored columns for a recipe, by a user or (as their recommendation) a roaster. */
-export const recipeColumns = (input: CreateBrewRecipeInput, author: { userId: string } | { roasterId: string }) => ({
-  ...author,
-  coffeeBeanId: input.coffeeBeanId,
-  brewMethod: input.brewMethod,
-  coffeeDoseDg: Math.round(input.coffeeDoseG * 10),
-  waterWeightG: Math.round(input.waterWeightG),
-  waterTempC: input.waterTempC,
-  grinderModel: input.grinderModel,
-  grinderKey: grinderKey(input.grinderModel),
-  grindSetting: input.grindSetting,
-  totalBrewTimeSeconds: input.totalBrewTimeSeconds,
-  steps: input.steps,
-  notes: input.notes,
-});
+/**
+ * The stored columns for a recipe, by a user or (as their recommendation) a roaster. A grinder we
+ * know, with a setting that makes sense on it, is stored in its own words so it can be translated.
+ */
+export const recipeColumns = (input: CreateBrewRecipeInput, author: { userId: string } | { roasterId: string }) => {
+  const grind = resolveGrind(input.grinderModel, input.grindSetting);
+  const grinderModel = grind?.grinder.name ?? input.grinderModel;
+  return {
+    ...author,
+    coffeeBeanId: input.coffeeBeanId,
+    brewMethod: input.brewMethod,
+    coffeeDoseDg: Math.round(input.coffeeDoseG * 10),
+    waterWeightG: Math.round(input.waterWeightG),
+    waterTempC: input.waterTempC,
+    grinderModel,
+    grinderKey: grinderKey(grinderModel),
+    grindSetting: grind ? formatSetting(grind.grinder, grind.value) : input.grindSetting,
+    grinderId: grind?.grinder.id ?? null,
+    grindValue: grind?.value ?? null,
+    totalBrewTimeSeconds: input.totalBrewTimeSeconds,
+    steps: input.steps,
+    notes: input.notes,
+  };
+};
+
+/**
+ * How fine a stored recipe's grind is, when it's on a grinder we know. Recipes saved before we
+ * knew grinders (or before we knew theirs) are understood from what they say.
+ */
+function grindOf(recipe: { grinderId: string | null; grindValue: number | null; grinderModel: string | null; grindSetting: string | null }): ResolvedGrind | null {
+  const stored = grinderById(recipe.grinderId);
+  const found = stored && recipe.grindValue !== null ? { grinder: stored, value: recipe.grindValue } : resolveGrind(recipe.grinderModel, recipe.grindSetting);
+  if (!found) return null;
+  const microns = toMicrons(found.grinder, found.value);
+  return { grinderId: found.grinder.id, value: found.value, microns, band: grindBand(microns) };
+}
 
 const roasterAuthors = alias(roasters, "roaster_authors");
 
@@ -50,11 +71,12 @@ function recipesWithAuthor(db: Context["db"], viewerId: string | undefined) {
 
 type RecipeRow = Awaited<ReturnType<typeof recipesWithAuthor>>[number];
 
-function toRecipe({ recipe: { coffeeDoseDg, grinderKey: _k, userId: _u, roasterId: _r, ...recipe }, user, roasterAuthor, upvotedByMe }: RecipeRow) {
+function toRecipe({ recipe: { coffeeDoseDg, grinderKey: _k, grinderId, grindValue, userId: _u, roasterId: _r, ...recipe }, user, roasterAuthor, upvotedByMe }: RecipeRow) {
+  const grind = grindOf({ grinderId, grindValue, grinderModel: recipe.grinderModel, grindSetting: recipe.grindSetting });
   const author = roasterAuthor
     ? ({ type: "roaster", slug: roasterAuthor.slug, name: roasterAuthor.name } as const)
     : ({ type: "user", username: user!.username, avatarUrl: user!.avatarUrl } as const);
-  return { ...recipe, coffeeDoseG: coffeeDoseDg / 10, author, upvotedByMe };
+  return { ...recipe, coffeeDoseG: coffeeDoseDg / 10, grind, author, upvotedByMe };
 }
 
 export const recipesRouter = router({

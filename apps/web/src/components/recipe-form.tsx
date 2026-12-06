@@ -1,7 +1,20 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import { BREW_METHOD_LABELS, BREW_METHODS, CreateBrewRecipeInput, parseDuration, type BrewMethod } from "@propperbrew/shared";
+import {
+  BREW_METHOD_LABELS,
+  BREW_METHODS,
+  CreateBrewRecipeInput,
+  formatSetting,
+  grindBand,
+  grinderById,
+  GRINDERS,
+  parseDuration,
+  parseSetting,
+  toMicrons,
+  type BrewMethod,
+  type Grinder,
+} from "@propperbrew/shared";
 
 type StepDraft = { key: number; time: string; water: string; title: string; note: string };
 
@@ -14,6 +27,11 @@ const MESSAGES: Record<string, string> = {
 };
 const optionalNumber = (text: string) => (text.trim() === "" ? undefined : Number(text.replace(",", ".")));
 const optionalText = (text: string) => text.trim() || undefined;
+const OTHER = "other";
+const GRINDER_OPTIONS = [...GRINDERS].sort((a, b) => a.name.localeCompare(b.name));
+/** An example setting in the grinder's own terms. */
+const settingExample = (g: Grinder | undefined) =>
+  !g ? "Medium-fine" : g.scale.kind === "clicks" ? "24 clicks" : g.scale.kind === "rotation" ? "1.5.2" : String(Math.round((g.min + g.max) / 2));
 
 /**
  * A brew recipe: coffee, method, dose, water, temperature, time, grind, notes and optional timed
@@ -40,7 +58,9 @@ export function RecipeForm({
 }) {
   const [beanId, setBeanId] = useState(coffees[0]!.id);
   const [method, setMethod] = useState<BrewMethod>("v60");
-  const [f, setF] = useState({ dose: "", water: "", temp: "", time: "", grind: "", notes: "" });
+  const [f, setF] = useState({ dose: "", water: "", temp: "", time: "", grinder: "", otherGrinder: "", grind: "", notes: "" });
+  const grinder = grinderById(f.grinder);
+  const setting = grinder ? parseSetting(grinder, f.grind) : null;
   const nextKey = useRef(1);
   const [steps, setSteps] = useState<StepDraft[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -58,6 +78,9 @@ export function RecipeForm({
     const found: Record<string, string> = {};
     if (!f.dose.trim()) found.coffeeDoseG = "Enter the coffee dose";
     if (!f.water.trim()) found.waterWeightG = "Enter the total water";
+    if (grinder && f.grind.trim() && setting === null) {
+      found.grindSetting = `Enter a setting from ${formatSetting(grinder, grinder.min)} to ${formatSetting(grinder, grinder.max)}`;
+    }
     const parsedSteps = steps.map((s, i) => {
       const at = parseDuration(s.time);
       if (at === null) found[`steps.${i}.time`] = "Enter a time like 0:30";
@@ -69,6 +92,7 @@ export function RecipeForm({
       coffeeDoseG: optionalNumber(f.dose) ?? NaN,
       waterWeightG: optionalNumber(f.water) ?? NaN,
       waterTempC: optionalNumber(f.temp),
+      grinderModel: grinder ? grinder.name : f.grinder === OTHER ? optionalText(f.otherGrinder) : undefined,
       grindSetting: optionalText(f.grind),
       totalBrewTimeSeconds: f.time.trim() ? (parseDuration(f.time) ?? NaN) : undefined,
       steps: parsedSteps,
@@ -86,7 +110,7 @@ export function RecipeForm({
     setFailed(null);
     onSubmit(result.data)
       .then(() => {
-        setF({ dose: "", water: "", temp: "", time: "", grind: "", notes: "" });
+        setF((x) => ({ dose: "", water: "", temp: "", time: "", grinder: x.grinder, otherGrinder: x.otherGrinder, grind: "", notes: "" }));
         setSteps([]);
         setAdded(true);
       })
@@ -150,9 +174,37 @@ export function RecipeForm({
           <input placeholder="2:45" value={f.time} onChange={set("time")} aria-invalid={!!errors.totalBrewTimeSeconds} />
           {err("totalBrewTimeSeconds")}
         </label>
+      </div>
+      <div className="form-row">
+        <div className="field">
+          <label htmlFor={`${idBase}-grinder`} className="eyebrow">
+            Grinder
+          </label>
+          <select id={`${idBase}-grinder`} value={f.grinder} onChange={set("grinder")}>
+            <option value="">Not saying</option>
+            {GRINDER_OPTIONS.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+            <option value={OTHER}>Another grinder</option>
+          </select>
+        </div>
+        {f.grinder === OTHER && (
+          <label className="field">
+            <span className="eyebrow">Which grinder</span>
+            <input placeholder="Make and model" maxLength={80} value={f.otherGrinder} onChange={set("otherGrinder")} />
+          </label>
+        )}
         <label className="field">
-          <span className="eyebrow">Grind</span>
-          <input placeholder="Medium-fine" value={f.grind} onChange={set("grind")} />
+          <span className="eyebrow">Grind setting</span>
+          <input placeholder={settingExample(grinder)} value={f.grind} onChange={set("grind")} aria-invalid={!!errors.grindSetting} />
+          {err("grindSetting")}
+          {grinder && setting !== null && (
+            <span className="muted">
+              About {toMicrons(grinder, setting)} µm · {grindBand(toMicrons(grinder, setting))}. Visitors see it on their own grinder.
+            </span>
+          )}
         </label>
       </div>
       <label className="field">

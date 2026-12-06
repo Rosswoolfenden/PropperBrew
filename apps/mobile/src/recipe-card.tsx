@@ -1,6 +1,7 @@
 import { BREW_METHOD_LABELS, brewRatio, radius } from "@propperbrew/shared";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
+import { useGrindOnMine } from "./grind";
 import { fonts, themed } from "./theme";
 import type { RouterOutputs } from "./trpc";
 import { Chip, Eyebrow, Headline, Step } from "./ui";
@@ -15,6 +16,7 @@ export function RecipeCard({ recipe: r }: { recipe: Recipe }) {
   const styles = useStyles();
   const title = BREW_METHOD_LABELS[r.brewMethod];
   const byRoaster = r.author.type === "roaster";
+  const onMine = useGrindOnMine(r.grind);
 
   return (
     <Link href={{ pathname: "/recipe/[id]", params: { id: r.id } }} asChild>
@@ -37,7 +39,13 @@ export function RecipeCard({ recipe: r }: { recipe: Recipe }) {
         ) : null}
         {r.grinderModel || r.grindSetting ? (
           <Step icon="grain" title="Grind">
-            {[r.grinderModel, r.grindSetting].filter(Boolean).join(" @ ")}
+            {[
+              [r.grinderModel, r.grindSetting].filter(Boolean).join(" @ "),
+              r.grind && `About ${r.grind.microns} µm · ${r.grind.band}`,
+              onMine && `${onMine.label}: ${onMine.value}`,
+            ]
+              .filter(Boolean)
+              .join("\n")}
           </Step>
         ) : null}
         <Eyebrow style={styles.link}>View full recipe →</Eyebrow>

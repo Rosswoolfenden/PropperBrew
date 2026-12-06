@@ -176,6 +176,10 @@ main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 112px; }
 .step-icon { flex: none; width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-container-highest); color: var(--primary); }
 .step h4 { margin: 0 0 4px; font: 700 12px var(--font-headline); text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); }
 .step p { color: var(--on-surface-variant); }
+.grind-size, .grind-yours { display: block; font-size: 0.875rem; }
+.grind-yours { color: var(--primary); font-weight: 600; }
+.your-grinder { max-width: 360px; margin: 8px 0 24px; }
+.your-grinder .muted { font-size: 0.8125rem; }
 .material-symbols-outlined { font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
 
 /* Reviews: journal entries, separated by space not rules */

@@ -3,6 +3,7 @@ import { Link, router, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BREW_METHOD_LABELS, formatDuration, radius } from "@propperbrew/shared";
 import { activeStepIndex, BrewTimerCard, useBrewTimer } from "@/brew-timer";
+import { useGrindOnMine } from "@/grind";
 import { fonts, themed } from "@/theme";
 import { useTRPC } from "@/trpc";
 import { ReportButton } from "@/report";
@@ -19,6 +20,7 @@ export default function RecipeScreen() {
   const timer = useBrewTimer();
   const { session, ready } = useSession();
   const styles = useStyles();
+  const onMine = useGrindOnMine(recipe.data?.grind ?? null);
 
   if (recipe.isPending) return <Loading />;
   if (!recipe.data) return <Body style={{ padding: GUTTER }}>Recipe not found.</Body>;
@@ -32,6 +34,8 @@ export default function RecipeScreen() {
     ...(r.grindSetting || r.grinderModel
       ? [{ label: "Grind", value: [r.grindSetting, r.grinderModel && `on ${r.grinderModel}`].filter(Boolean).join(" ") }]
       : []),
+    ...(r.grind ? [{ label: "Grind size", value: `About ${r.grind.microns}`, unit: "µm" }] : []),
+    ...(onMine ? [{ label: onMine.label, value: onMine.value.replace(/^about/, "About") }] : []),
     ...(totalSeconds ? [{ label: "Brew time", value: formatDuration(totalSeconds) }] : []),
   ];
   const active = timer.elapsed > 0 ? activeStepIndex(r.steps, timer.elapsed) : -1;

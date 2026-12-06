@@ -23,6 +23,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
+      - name: Unit tests
+        run: pnpm -r --if-present test:unit
 
   e2e:
     runs-on: ubuntu-latest

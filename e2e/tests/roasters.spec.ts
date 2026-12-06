@@ -159,6 +159,48 @@ test.describe("roaster tools", () => {
     await expect(page.getByRole("region", { name: "From the roaster" }).locator(".card h3")).toHaveText(["V60 Pour-Over"]);
   });
 
+  test("a recommendation's grind is shown on each visitor's own grinder", async ({ page }) => {
+    await signInAsOwner(page);
+    const form = page.getByRole("region", { name: "Your recommendations" }).getByRole("form", { name: "New recommendation" });
+    await form.getByLabel("Coffee", { exact: true }).selectOption({ label: seed.inStock.name });
+    await form.getByLabel("Brew method").selectOption({ label: "Chemex" });
+    await form.getByLabel("Coffee dose (g)").fill("30");
+    await form.getByLabel("Total water (g)").fill("500");
+    await form.getByLabel("Grinder").selectOption({ label: "Comandante C40" });
+    // Its own terms, checked against its range.
+    await expect(form.getByLabel("Grind setting")).toHaveAttribute("placeholder", "24 clicks");
+    await form.getByLabel("Grind setting").fill("45 clicks");
+    await form.getByRole("button", { name: "Post recommendation" }).click();
+    await expect(form.getByText("Enter a setting from 0 clicks to 40 clicks")).toBeVisible();
+    // 26 of 40 clicks across 0–1090 µm.
+    await form.getByLabel("Grind setting").fill("26");
+    await expect(form.getByText("About 709 µm · Medium. Visitors see it on their own grinder.")).toBeVisible();
+    await form.getByRole("button", { name: "Post recommendation" }).click();
+    await expect(form.getByRole("status")).toHaveText("Posted. It shows first on that coffee's brewing guide.");
+
+    await page.goto(`/${seed.roaster.slug}/${seed.inStock.slug}`);
+    const chemex = page.getByRole("region", { name: "From the roaster" }).locator(".card").filter({ hasText: "Chemex" });
+    const grind = chemex.locator(".step").filter({ hasText: "Grind" });
+    await expect(grind).toContainText("Comandante C40 @ 26 clicks");
+    await expect(grind).toContainText("About 709 µm · Medium");
+    await expect(grind).not.toContainText("On your");
+
+    // (709 − 250) / 23.75 ≈ 19 on an Encore, which covers 250–1200 µm over 40 steps.
+    await page.getByLabel("Your grinder").selectOption({ label: "Baratza Encore" });
+    await expect(grind).toContainText("On your Baratza Encore: about 19");
+    // The community's Comandante recipe too: 24 clicks is 654 µm, about 17.
+    const alices = page.getByRole("region", { name: "From the community" }).locator(".card").filter({ hasText: "V60 Pour-Over" }).filter({ hasText: "By alice" });
+    await expect(alices.locator(".grind-size")).toHaveText("About 654 µm · Medium");
+    await expect(alices.locator(".grind-yours")).toHaveText("On your Baratza Encore: about 17");
+    // Remembered in this browser.
+    await page.reload();
+    await expect(page.getByLabel("Your grinder")).toHaveValue("baratza-encore");
+    await expect(grind).toContainText("On your Baratza Encore: about 19");
+    // Their own grinder needs no translating.
+    await page.getByLabel("Your grinder").selectOption({ label: "Comandante C40" });
+    await expect(grind).not.toContainText("On your");
+  });
+
   test("see what people are saying about your coffees", async ({ page }) => {
     await signInAsOwner(page);
     const feedback = page.getByRole("region", { name: "What people are saying" });

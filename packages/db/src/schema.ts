@@ -9,6 +9,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   smallint,
   text,
   timestamp,
@@ -261,6 +262,13 @@ export const brewRecipes = pgTable(
     /** Normalised (lowercased, trimmed) for filtering. */
     grinderKey: text("grinder_key"),
     grindSetting: text("grind_setting"),
+    /**
+     * The grinder from our list (`GRINDERS` in shared) and the setting as a number on it, when we
+     * know both, so the grind can be put in microns and translated to other grinders. Microns are
+     * worked out when read, so correcting a grinder's figures corrects every recipe.
+     */
+    grinderId: text("grinder_id"),
+    grindValue: real("grind_value"),
     totalBrewTimeSeconds: integer("total_brew_time_seconds"),
     steps: jsonb("steps").$type<RecipeStep[]>().notNull().default([]),
     notes: text("notes"),
