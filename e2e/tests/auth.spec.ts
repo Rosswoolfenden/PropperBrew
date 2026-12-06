@@ -66,6 +66,82 @@ test.describe("new accounts", () => {
   });
 });
 
+test.describe("signing in with Google or Apple", () => {
+  /** On the provider's page (the fake one in fake-oauth.ts): say who you are, and carry on. */
+  async function approveAs(page: Page, email: string, name: string) {
+    await expect(page.getByRole("heading", { name: "Fake sign-in" })).toBeVisible();
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("button", { name: "Continue" }).click();
+  }
+  const accountOf = (email: string) => sql(`select p.display_name || '|' || p.account_type || '|' || p.id from profiles p join auth.users u on u.id = p.id where u.email = '${email}'`);
+
+  test("someone new gets an account and lands where they were going; next time it's the same account", async ({ page }) => {
+    const email = unique("google");
+    await page.goto("/sign-in?next=/search");
+    const form = signInForm(page);
+    await expect(form.getByText("or with email")).toBeVisible();
+    await form.getByRole("button", { name: "Continue with Google" }).click();
+    await approveAs(page, email, "Grace Hopper");
+
+    await expect(page).toHaveURL("/search");
+    await expect(banner(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(notice(page)).toHaveCount(0);
+    const [name, type, id] = accountOf(email).split("|");
+    expect([name, type]).toEqual(["Grace Hopper", "consumer"]);
+
+    await banner(page).getByRole("button", { name: "Sign out" }).click();
+    await page.goto("/sign-in");
+    await signInForm(page).getByRole("button", { name: "Continue with Google" }).click();
+    await approveAs(page, email, "Grace Hopper");
+    await expect(page).toHaveURL("/");
+    await expect(banner(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+    expect(accountOf(email).split("|")[2]).toBe(id);
+  });
+
+  test("Apple too", async ({ page }) => {
+    const email = unique("apple");
+    await page.goto("/sign-in?next=/journal");
+    await signInForm(page).getByRole("button", { name: "Continue with Apple" }).click();
+    await approveAs(page, email, "Ada Lovelace");
+    await expect(page).toHaveURL("/journal");
+    await expect(banner(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+    expect(accountOf(email).split("|")[0]).toBe("Ada Lovelace");
+  });
+
+  test("an email account signing in with Google with the same address gets the same account", async ({ page }) => {
+    const existing = await createUser("both");
+    await page.goto("/sign-in");
+    await signInForm(page).getByRole("button", { name: "Continue with Google" }).click();
+    await approveAs(page, existing.email, "Both Ways");
+    await expect(banner(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+    expect(accountOf(existing.email).split("|")[2]).toBe(existing.id);
+    // And the password still works.
+    await banner(page).getByRole("button", { name: "Sign out" }).click();
+    await signIn(page, existing.email, existing.password);
+    await expect(banner(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+
+  test("cancelling comes back to sign-in, saying so", async ({ page }) => {
+    await page.goto("/sign-in?next=/search");
+    await signInForm(page).getByRole("button", { name: "Continue with Google" }).click();
+    await expect(page.getByRole("heading", { name: "Fake sign-in" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    // Tidied: just where they were going.
+    await expect(page).toHaveURL("/sign-in?next=%2Fsearch");
+    await expect(signInForm(page).getByRole("alert")).toHaveText("You didn't finish signing in with Google. Try again, or use your email.");
+    // Not the message for a broken email link.
+    await expect(notice(page)).toHaveCount(0);
+    await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
+  });
+
+  test("business accounts sign in with email only", async ({ page }) => {
+    await page.goto("/business");
+    await expect(page.getByRole("button", { name: /Continue with (Google|Apple)/ })).toHaveCount(0);
+  });
+});
+
 test.describe("forgotten passwords", () => {
   test("reset by email, then sign in with the new one", async ({ page }) => {
     const user = await createUser("forgetful");

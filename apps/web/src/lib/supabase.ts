@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { isSocialSignIn, SOCIAL_SIGN_IN, socialSignInError } from "@propperbrew/shared";
 import { linkErrorFromUrl } from "./auth";
 
 /**
@@ -14,8 +15,13 @@ export const hadStoredSession =
     }
   })();
 
+/** Back from signing in with Google or Apple (`?via=google`): the sign-in page says how that went. */
+const arrivedVia = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("via") : null;
 /** Read before the client tidies the URL: an email link that failed, and why. */
-export const initialLinkError = typeof window !== "undefined" ? linkErrorFromUrl(window.location.hash) : null;
+export const initialLinkError = typeof window !== "undefined" && !isSocialSignIn(arrivedVia) ? linkErrorFromUrl(window.location.hash) : null;
+/** Back from Google or Apple without signing in, and why. */
+export const initialSocialError =
+  typeof window !== "undefined" && isSocialSignIn(arrivedVia) ? socialSignInError(window.location.hash, SOCIAL_SIGN_IN[arrivedVia]) : null;
 /** Arrived from a password-reset link (which signs them in just to choose a new password). */
 export const arrivedFromResetLink = typeof window !== "undefined" && new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
 

@@ -113,10 +113,36 @@ Everything is ready in the repo: `apps/api/fly.staging.toml`, `apps/web/fly.stag
   - Run `eas init` in `apps/mobile`. It adds the project id the app needs to register for push notifications.
   - Make a development build (`eas build --profile development`). Push doesn't work in Expo Go on Android, and iOS needs the Apple account for its push key.
 
-## Sign in with Apple and Google
+## Sign in with Google and Apple
 
-- [ ] **Google Cloud OAuth clients:** web, iOS and Android client IDs, entered in Supabase's Google provider.
-- [ ] **Sign in with Apple:** a Services ID and key from the Apple Developer account, entered in Supabase's Apple provider.
+The buttons are built and tested (README, "Accounts"). They only appear once a provider is listed in `NEXT_PUBLIC_SIGN_IN_PROVIDERS` (website) and `EXPO_PUBLIC_SIGN_IN_PROVIDERS` (app), so nobody sees a button that can't work. Do this once per Supabase project (staging, then production). `<project>` below is the Supabase project's address, e.g. `abcd1234.supabase.co`.
+
+- [ ] **Google**
+  - In Google Cloud console → APIs & Services:
+    - **OAuth consent screen:** app name PropperBrew, your support email, scopes `email` and `profile`.
+    - **Credentials → Create OAuth client ID → Web application.**
+      - Authorised JavaScript origin: the website, e.g. `https://propperbrew-web-staging.fly.dev`.
+      - Authorised redirect URI: `https://<project>/auth/v1/callback`.
+  - In Supabase → Authentication → Sign In / Providers → **Google**: turn it on and paste the client ID and secret.
+  - To try it locally first, make a second web client with the redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Put it in `.env` as `GOOGLE_AUTH_ENABLED=true`, `GOOGLE_AUTH_CLIENT_ID`, `GOOGLE_AUTH_SECRET` and `SIGN_IN_PROVIDERS=google`.
+  - **Send:** a message once it's on, and I'll add `google` to the provider lists and try it.
+
+- [ ] **Apple** (needs the Apple Developer account above). The App Store requires it once the app offers Google sign-in.
+  - In Certificates, Identifiers & Profiles:
+    - Turn on **Sign in with Apple** for the App ID `uk.co.propperbrew.app`.
+    - Create a **Services ID** (e.g. `uk.co.propperbrew.web`). Under Sign in with Apple, add the domain `<project>` and the return URL `https://<project>/auth/v1/callback`.
+    - Create a **Key** with Sign in with Apple, and download the `.p8` file.
+  - In Supabase → Authentication → Sign In / Providers → **Apple**:
+    - turn it on
+    - enter the Services ID and the app's bundle id as client IDs
+    - generate the secret from the key, Team ID and Key ID
+    - The secret expires after 6 months, so diarise renewing it.
+  - **Send:** a message once it's on, and I'll add `apple` to the provider lists.
+
+- [ ] **Return addresses** (Supabase → Authentication → URL Configuration → Redirect URLs). Add:
+  - `https://<website>/sign-in`
+  - `propperbrew://sign-in` (the app)
+  - `exp://**` while testing in Expo Go
 
 ## Decisions
 

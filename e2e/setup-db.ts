@@ -11,7 +11,8 @@ import { apiEnv, apiUrl, encryptToken, jwtSecret, ports, seed, sql } from "./fix
 
 const repo = join(import.meta.dirname, "..");
 const compose = (...args: string[]) =>
-  execFileSync("docker", ["compose", "--project-name", "propperbrew-e2e", ...args], {
+  // With the fake sign-in provider wired into the auth service (compose.oauth.yaml).
+  execFileSync("docker", ["compose", "--project-name", "propperbrew-e2e", "-f", "compose.yaml", "-f", "e2e/compose.oauth.yaml", ...args], {
     cwd: repo,
     stdio: ["ignore", "inherit", "inherit"],
     env: {
@@ -19,6 +20,7 @@ const compose = (...args: string[]) =>
       DB_PORT: String(ports.db),
       SUPABASE_PORT: String(ports.supabase),
       MAIL_PORT: String(ports.mail),
+      FAKE_OAUTH_PORT: String(ports.fakeOAuth),
       JWT_SECRET: jwtSecret,
       // Seeded photo URLs point at the API under test.
       API_PORT: String(ports.api),

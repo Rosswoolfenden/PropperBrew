@@ -12,6 +12,8 @@ ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
 ARG NEXT_PUBLIC_SITE_URL
+# Optional: the "Continue with…" buttons, e.g. "google,apple" once set up in Supabase.
+ARG NEXT_PUBLIC_SIGN_IN_PROVIDERS
 RUN test -n "$NEXT_PUBLIC_API_URL" && test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" && test -n "$NEXT_PUBLIC_SITE_URL" \
   || (echo "Set the NEXT_PUBLIC_* build args" && exit 1)
 RUN pnpm --filter @propperbrew/web build

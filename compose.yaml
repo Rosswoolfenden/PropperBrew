@@ -43,6 +43,12 @@ services:
       GOTRUE_JWT_ADMIN_ROLES: service_role
       GOTRUE_JWT_EXP: "3600"
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      # Continue with Google, once you've made an OAuth client (SETUP.md); off without one. Apple
+      # needs an https return address, so it's staging and production only.
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: ${GOOGLE_AUTH_ENABLED:-false}
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_AUTH_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_AUTH_SECRET:-}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: http://127.0.0.1:${SUPABASE_PORT:-54321}/auth/v1/callback
       GOTRUE_PASSWORD_MIN_LENGTH: "8"
       # New accounts confirm their email first, as in production. Mail goes to Mailpit
       # (http://localhost:54324), which catches everything and sends nothing.
@@ -158,6 +164,8 @@ services:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: local-anon-key
       # The site's own address, for the sitemap and search engines' structured data.
       NEXT_PUBLIC_SITE_URL: http://localhost:${WEB_PORT:-3000}
+      # "Continue with…" buttons to show: "google" once it's set up above.
+      NEXT_PUBLIC_SIGN_IN_PROVIDERS: ${SIGN_IN_PROVIDERS:-}
     ports:
       - ${WEB_PORT:-3000}:3000
     depends_on:
@@ -174,6 +182,7 @@ services:
         EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:${SUPABASE_PORT:-54321}
         # Email links from the app (confirm, reset password) open the website.
         EXPO_PUBLIC_WEB_URL: http://localhost:${WEB_PORT:-3000}
+        EXPO_PUBLIC_SIGN_IN_PROVIDERS: ${SIGN_IN_PROVIDERS:-}
     ports:
       - ${MOBILE_PORT:-8081}:80
     depends_on:

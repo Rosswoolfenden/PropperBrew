@@ -947,6 +947,33 @@ test.describe("accounts", () => {
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
   }
 
+  test("continue with Google: a new account, signed in, and back out to cancel", async ({ page }) => {
+    const email = unique("appgoogle");
+    await page.goto("/profile");
+    await page.getByRole("button", { name: "Sign in to see your profile" }).click();
+    await expect(page.getByText("or with email")).toBeVisible();
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    // The provider's page (the fake one in fake-oauth.ts).
+    await expect(page.getByRole("heading", { name: "Fake sign-in" })).toBeVisible();
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Name").fill("Grace Hopper");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(page).toHaveURL("/");
+    expect(sql(`select p.display_name from profiles p join auth.users u on u.id = p.id where u.email = '${email}'`)).toBe("Grace Hopper");
+    await page.getByRole("tab", { name: "Profile" }).click();
+    await expect(screenHeading(page, "Grace Hopper")).toBeVisible();
+
+    // Signed out, then cancelled at the provider: back on sign-in, saying so.
+    await page.evaluate(() => localStorage.clear());
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: "Continue with Apple" }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("alert")).toHaveText("You didn't finish signing in with Apple. Try again, or use your email.");
+    // No leftover query (the web build's router keeps the fragment; on a phone there's none).
+    await expect(page).toHaveURL(/\/sign-in(#.*)?$/);
+  });
+
   test("a new account is confirmed by email, on the website", async ({ page }) => {
     const email = unique("appnewbie");
     await page.goto("/sign-in");

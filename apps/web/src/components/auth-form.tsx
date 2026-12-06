@@ -6,11 +6,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { AccountType } from "@propperbrew/shared";
 import { useSession } from "@/app/providers";
 import { authMessage, MIN_PASSWORD, siteUrl } from "@/lib/auth";
-import { supabase } from "@/lib/supabase";
+import { initialSocialError, supabase } from "@/lib/supabase";
+import { SocialSignIn } from "./social-sign-in";
 
 type Message = { tone: "error" | "info"; text: string; resend?: boolean };
 
-/** Email + password sign-in, or account creation (confirmed by email), for coffee drinkers or roasters. */
+/**
+ * Email + password sign-in, or account creation (confirmed by email), for coffee drinkers or roasters.
+ * Coffee drinkers can also continue with Google or Apple, where those are set up.
+ */
 export function AuthForm({ accountType, redirectTo }: { accountType: AccountType; redirectTo: string }) {
   const router = useRouter();
   const { session, ready } = useSession();
@@ -18,9 +22,18 @@ export function AuthForm({ accountType, redirectTo }: { accountType: AccountType
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<Message | null>(null);
+  // Back from Google or Apple without signing in: say why.
+  const [message, setMessage] = useState<Message | null>(initialSocialError ? { tone: "error", text: initialSocialError } : null);
   // The confirmation link brings them back here, signed in.
   const confirmUrl = () => siteUrl(redirectTo);
+
+  // Back from Google or Apple without signing in: keep only where they were going in the address.
+  useEffect(() => {
+    if (!initialSocialError) return;
+    const url = new URL(window.location.href);
+    const next = url.searchParams.get("next");
+    window.history.replaceState(null, "", url.pathname + (next ? `?next=${encodeURIComponent(next)}` : ""));
+  }, []);
 
   // Already signed in (or just signed in): carry on.
   useEffect(() => {
@@ -59,6 +72,7 @@ export function AuthForm({ accountType, redirectTo }: { accountType: AccountType
   const signUp = mode === "signUp";
   return (
     <form className="auth-form" onSubmit={submit} noValidate>
+      {accountType === "consumer" && <SocialSignIn redirectTo={redirectTo} onError={(text) => setMessage({ tone: "error", text })} />}
       <label className="field">
         <span className="eyebrow">Email address</span>
         <input type="email" autoComplete="email" placeholder="your@email.com" required value={email} onChange={(e) => setEmail(e.target.value)} />

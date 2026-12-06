@@ -1,17 +1,19 @@
 import { authMessage, MIN_PASSWORD } from "@propperbrew/shared";
-import { Link, router } from "expo-router";
-import { useState } from "react";
+import { Link, router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSession, webUrl } from "@/session";
+import { finishSocialSignIn, SocialSignIn } from "@/social-sign-in";
 import { supabase } from "@/supabase";
 import { fonts, themed } from "@/theme";
 import { Body, Button, Eyebrow, Field, GUTTER } from "@/ui";
 
 type Message = { tone: "error" | "info"; text: string; resend?: boolean };
 
-/** Email + password: sign in, or create an account (confirmed by email). Apple/Google sign-in slot in here later. */
+/** Continue with Google or Apple (where set up), or email + password: sign in, or create an account (confirmed by email). */
 export default function SignInScreen() {
-  const { expired } = useSession();
+  const { expired, session } = useSession();
+  const { via } = useLocalSearchParams<{ via?: string }>();
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -36,10 +38,33 @@ export default function SignInScreen() {
     if (!result.data.session) {
       return setMessage({ tone: "info", text: `Check your email. We've sent a link to ${email.trim()} to confirm your account, then sign in here.`, resend: true });
     }
-    // Back to wherever they were (the basket, a coffee…), or home if they came straight here.
+    carryOn();
+  };
+
+  // Back to wherever they were (the basket, a coffee…), or home if they came straight here.
+  const carryOn = () => {
     if (router.canGoBack()) router.back();
     else router.replace("/");
   };
+
+  // Back from Google or Apple. On the web the whole page went there, so the session (or why
+  // there isn't one) arrives in this page's address. On a phone the browser sheet hands it over
+  // instead, but the link can open this screen as well: once signed in, it just carries on.
+  useEffect(() => {
+    if (!via) return;
+    if (Platform.OS !== "web") {
+      if (session) router.replace("/");
+      return;
+    }
+    finishSocialSignIn(window.location.href, via).then((problem) => {
+      if (!problem) return router.replace("/");
+      setMessage({ tone: "error", text: problem });
+      // Tidy the address (the router keeps the fragment, so only the query goes).
+      router.setParams({ via: undefined, error: undefined, error_description: undefined, error_code: undefined });
+    });
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [via]);
 
   const resend = async () => {
     setBusy(true);
@@ -66,6 +91,7 @@ export default function SignInScreen() {
           </View>
         )}
         <View style={styles.form}>
+          <SocialSignIn onSignedIn={carryOn} onError={(text) => setMessage(text ? { tone: "error", text } : null)} />
           <Field
             label="Email address"
             placeholder="your@email.com"

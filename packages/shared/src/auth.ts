@@ -25,3 +25,30 @@ export function authMessage(error: { code?: string; message: string }) {
       return error.message;
   }
 }
+
+/** Sign in with another account: the buttons we know how to show. */
+export const SOCIAL_SIGN_IN = { google: "Google", apple: "Apple" } as const;
+export type SocialSignIn = keyof typeof SOCIAL_SIGN_IN;
+export const isSocialSignIn = (id: unknown): id is SocialSignIn => typeof id === "string" && id in SOCIAL_SIGN_IN;
+
+/**
+ * Which "Continue with…" buttons to show, from a setting like "google,apple": only providers that
+ * have been set up in the auth service, so there's never a button that can't work. `google:keycloak`
+ * sends the Google button through another provider the auth service knows (the tests use a fake one).
+ */
+export function socialSignIns(setting: string | undefined | null): { id: SocialSignIn; label: string; provider: string }[] {
+  return (setting ?? "")
+    .split(",")
+    .map((entry) => entry.trim().split(":"))
+    .flatMap(([id, provider]) => (isSocialSignIn(id) ? [{ id, label: SOCIAL_SIGN_IN[id], provider: provider || id }] : []));
+}
+
+/** What to say when they come back from a provider without signing in (the reason is in the URL fragment). */
+export function socialSignInError(hash: string, label: string): string | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const error = params.get("error");
+  if (!error) return null;
+  return error === "access_denied"
+    ? `You didn't finish signing in with ${label}. Try again, or use your email.`
+    : `We couldn't sign you in with ${label}. Try again, or use your email.`;
+}

@@ -3,7 +3,7 @@ import { createCipheriv, createHmac, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const ports = { db: 54329, supabase: 54339, api: 4100, web: 3100, mobile: 8181, fakeShopify: 4199, fakeStripe: 4198, fakePush: 4197, mail: 54349 } as const;
+export const ports = { db: 54329, supabase: 54339, api: 4100, web: 3100, mobile: 8181, fakeShopify: 4199, fakeStripe: 4198, fakePush: 4197, fakeOAuth: 4196, mail: 54349 } as const;
 export const apiUrl = `http://localhost:${ports.api}`;
 export const webUrl = `http://localhost:${ports.web}`;
 /** The auth service, behind the Supabase-style gateway (see compose.yaml). */
@@ -41,6 +41,8 @@ export const webEnv = {
   NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon-key",
   NEXT_PUBLIC_SITE_URL: webUrl,
+  // Both buttons, through the fake sign-in server (fake-oauth.ts) as the auth service's Keycloak provider.
+  NEXT_PUBLIC_SIGN_IN_PROVIDERS: "google:keycloak,apple:keycloak",
 };
 
 /** Seeded accounts that sign in with a password (db/seed.sql). */
@@ -55,6 +57,7 @@ export const appEnv = {
   EXPO_PUBLIC_API_URL: apiUrl,
   EXPO_PUBLIC_SUPABASE_URL: supabaseUrl,
   EXPO_PUBLIC_WEB_URL: webUrl,
+  EXPO_PUBLIC_SIGN_IN_PROVIDERS: "google:keycloak,apple:keycloak",
   // Any value works locally; the auth service doesn't check it.
   EXPO_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon-key",
   EXPO_NO_TELEMETRY: "1",
