@@ -183,6 +183,8 @@ test.describe("roasters", () => {
 
     // The store's real owner, signed in to their own business account, opens it: Shopify approves.
     await createAccount(page, "/business", `${unique("owner")}@roaster.test`);
+    // Signed in for real (the session saved) before going anywhere.
+    await expect(banner(page).getByRole("button", { name: "Sign out" })).toBeVisible();
     await page.goto(link);
     await expect(page).toHaveURL(/\/business\/dashboard\?claim=/);
     await expect(alert(page)).toHaveText("This store was connected from a different account. Sign in with that account to finish.");

@@ -358,6 +358,63 @@ test.describe("when things go wrong after paying", () => {
   });
 });
 
+test.describe("refunds and disputes", () => {
+  /** Alice buys a bag of Kochere (£14.00 + £3.95 delivery); Hackney Heights is paid £16.27 of it. */
+  async function buy(page: Page, { signedIn = false } = {}) {
+    if (!signedIn) await signIn(page, accounts.alice);
+    await addToBasket(page, kocherePath, 1);
+    await page.goto("/checkout");
+    await fillAddress(page);
+    await main(page).getByRole("button", { name: "Pay £17.95" }).click();
+    await page.getByRole("button", { name: "Pay £17.95" }).click();
+    await expect(main(page).getByRole("heading", { level: 1, name: "Your brew is on its way." })).toBeVisible();
+    const checkoutId = page.url().split("/").at(-1)!;
+    expect(sql(`select status || '|' || (subtotal_pence + shipping_pence - platform_fee_pence) from orders where checkout_id = '${checkoutId}'`)).toBe("pushed_to_shopify|1627");
+    const transferId = sql(`select stripe_transfer_id from orders where checkout_id = '${checkoutId}'`);
+    return { checkoutId, chargeId: sql(`select stripe_charge_id from checkouts where id = '${checkoutId}'`), transferId };
+  }
+  const reversedFrom = async (request: APIRequestContext, transferId: string) =>
+    ((await stripeState(request)).reversals as { transfer: string; amount: number }[]).filter((r) => r.transfer === transferId).map((r) => r.amount);
+  const money = (checkoutId: string) =>
+    sql(`select c.refunded_pence || '|' || o.reversed_pence || '|' || o.status || '|' || coalesce(c.dispute_status, '') from checkouts c join orders o on o.checkout_id = c.id where c.id = '${checkoutId}'`);
+
+  test("a refund made in Stripe takes the roaster's share back: in part, then the rest", async ({ page, request }) => {
+    const { checkoutId, chargeId, transferId } = await buy(page);
+
+    // £5 back: their share of it is £5 × 16.27 / 17.95 ≈ £4.53.
+    await request.post(`${fakeStripe}/__charges/${chargeId}/refund`, { data: "500" });
+    await expect.poll(() => money(checkoutId)).toBe("500|453|pushed_to_shopify|");
+    expect(await reversedFrom(request, transferId)).toEqual([453]);
+    await page.reload();
+    await expect(main(page).locator(".manifest-refund")).toHaveText("Refunded£5.00");
+
+    // The rest: everything they were paid has come back, and the order is refunded.
+    await request.post(`${fakeStripe}/__charges/${chargeId}/refund`);
+    await expect.poll(() => money(checkoutId)).toBe("1795|1627|refunded|");
+    expect(await reversedFrom(request, transferId)).toEqual([453, 1174]);
+    await page.reload();
+    await expect(main(page).getByRole("region", { name: "What you ordered" })).toContainText("Refunded");
+  });
+
+  test("a lost dispute takes the roaster's payout back; a won one changes nothing", async ({ page, request }) => {
+    const { checkoutId, chargeId, transferId } = await buy(page);
+    await request.post(`${fakeStripe}/__charges/${chargeId}/dispute`, { data: "created" });
+    await expect.poll(() => money(checkoutId)).toBe("0|0|pushed_to_shopify|open");
+    await request.post(`${fakeStripe}/__charges/${chargeId}/dispute`, { data: "lost" });
+    await expect.poll(() => money(checkoutId)).toBe("1795|1627|refunded|lost");
+    expect(await reversedFrom(request, transferId)).toEqual([1627]);
+    // Told twice, taken back once.
+    await request.post(`${fakeStripe}/__charges/${chargeId}/dispute`, { data: "lost" });
+    await page.waitForTimeout(300);
+    expect(await reversedFrom(request, transferId)).toEqual([1627]);
+
+    const second = await buy(page, { signedIn: true });
+    await request.post(`${fakeStripe}/__charges/${second.chargeId}/dispute`, { data: "won" });
+    await expect.poll(() => money(second.checkoutId)).toBe("0|0|pushed_to_shopify|won");
+    expect(await reversedFrom(request, second.transferId)).toEqual([]);
+  });
+});
+
 test.describe("roasters", () => {
   // A roastery of their own for these tests, so turning payouts on doesn't change pages other tests use.
   const roastery = { id: "00000000-0000-4000-8000-000000000130", slug: "payout-test-roastery", name: "Payout Test Roastery" };

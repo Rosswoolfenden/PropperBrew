@@ -54,12 +54,25 @@ const transfers: Record<string, unknown>[] = [];
 const subscriptions = new Map<string, Subscription>();
 const invoices: Record<string, unknown>[] = [];
 const refunds: { id: string; charge: string; idempotencyKey: string; [k: string]: unknown }[] = [];
+/** Every card charge, so refunds and disputes can refer to them. */
+const charges = new Map<string, { id: string; object: "charge"; amount: number; amount_refunded: number; refunded: boolean }>();
+const chargeFor = (pi: { latest_charge: string; amount: number }) => charges.set(pi.latest_charge, { id: pi.latest_charge, object: "charge", amount: pi.amount, amount_refunded: 0, refunded: false });
+const reversals: { id: string; transfer: string; amount: number; idempotencyKey: string }[] = [];
+/** Money given back on a charge: Stripe reports the running total (charge.refunded). */
+async function refundCharge(chargeId: string, amount: number) {
+  const charge = charges.get(chargeId);
+  if (!charge) return;
+  charge.amount_refunded = Math.min(charge.amount, charge.amount_refunded + amount);
+  charge.refunded = charge.amount_refunded >= charge.amount;
+  await sendWebhook("charge.refunded", charge);
+}
 const WEEK = 7 * 86_400;
 
 /** Bill one period of a subscription: a paid invoice, sent to the API like Stripe does. */
 async function billSubscription(sub: Subscription, reason: "subscription_create" | "subscription_cycle") {
   const pi = { id: id("pi"), object: "payment_intent" as const, latest_charge: id("ch"), amount: sub.amount };
   paymentIntents.set(pi.id, pi);
+  chargeFor(pi);
   const invoice = {
     id: id("in"),
     object: "invoice",
@@ -162,7 +175,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (path === "/health") return json(res, 200, { ok: true });
 
   if (path === "/__state") {
-    return json(res, 200, { sessions: [...sessions.values()], transfers, accounts: [...accounts.values()], subscriptions: [...subscriptions.values()], invoices, refunds });
+    return json(res, 200, { sessions: [...sessions.values()], transfers, accounts: [...accounts.values()], subscriptions: [...subscriptions.values()], invoices, refunds, reversals, charges: [...charges.values()] });
   }
   if (req.method === "POST" && path === "/__webhooks") {
     webhooksOn = (await readBody(req)) !== "off";
@@ -178,6 +191,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       await billSubscription(sub, "subscription_cycle");
     }
     return json(res, 200, sub);
+  }
+  // A refund made in Stripe's dashboard (body: pence, or empty for the rest), or a dispute
+  // ("created", "lost" or "won").
+  const chargeControl = path.match(/^\/__charges\/(ch_\w+)\/(refund|dispute)$/);
+  if (req.method === "POST" && chargeControl) {
+    const charge = charges.get(chargeControl[1]!);
+    if (!charge) return json(res, 404, {});
+    const text = await readBody(req);
+    if (chargeControl[2] === "refund") {
+      await refundCharge(charge.id, text ? Number(text) : charge.amount - charge.amount_refunded);
+    } else {
+      const status = text === "created" ? "needs_response" : text;
+      const dispute = { id: id("dp"), object: "dispute", charge: charge.id, amount: charge.amount, status };
+      await sendWebhook(text === "created" ? "charge.dispute.created" : "charge.dispute.closed", dispute);
+    }
+    return json(res, 200, charge);
   }
   // Stripe sending an invoice's webhook again (it retries until it's acknowledged).
   const resend = path.match(/^\/__invoices\/(in_\w+)\/resend$/);
@@ -231,6 +260,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     } else {
       const pi = { id: id("pi"), object: "payment_intent" as const, latest_charge: id("ch"), amount: s.amount_total };
       paymentIntents.set(pi.id, pi);
+      chargeFor(pi);
       Object.assign(s, { status: "complete", payment_status: "paid", payment_intent: pi.id });
       await sendWebhook("checkout.session.completed", s);
     }
@@ -337,13 +367,25 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const data = pi ? [{ id: id("inpay"), object: "invoice_payment", invoice: invoiceId, status: "paid", payment: { type: "payment_intent", payment_intent: pi } }] : [];
     return reply(200, { object: "list", data, has_more: false, url: "/v1/invoice_payments" });
   }
+  const reversal = path.match(/^\/v1\/transfers\/(tr_\w+)\/reversals$/);
+  if (req.method === "POST" && reversal) {
+    const key = String(req.headers["idempotency-key"] ?? "");
+    const earlier = reversals.find((r) => key && r.idempotencyKey === key);
+    if (earlier) return reply(200, earlier);
+    const made = { id: id("trr"), object: "transfer_reversal", transfer: reversal[1]!, amount: Number(body.amount), idempotencyKey: key };
+    reversals.push(made);
+    return reply(200, made);
+  }
   if (req.method === "POST" && path === "/v1/refunds") {
     // The same idempotency key gets the same refund, as on Stripe.
     const key = String(req.headers["idempotency-key"] ?? "");
     const earlier = refunds.find((r) => key && r.idempotencyKey === key);
     if (earlier) return reply(200, earlier);
-    const refund = { id: id("re"), object: "refund", charge: body.charge, status: "succeeded", metadata: body.metadata ?? {}, idempotencyKey: key };
+    const charge = charges.get(body.charge);
+    const amount = body.amount ? Number(body.amount) : (charge ? charge.amount - charge.amount_refunded : 0);
+    const refund = { id: id("re"), object: "refund", charge: body.charge, amount, status: "succeeded", metadata: body.metadata ?? {}, idempotencyKey: key };
     refunds.push(refund);
+    await refundCharge(body.charge, amount);
     return reply(200, refund);
   }
   if (req.method === "POST" && path === "/v1/transfers") {

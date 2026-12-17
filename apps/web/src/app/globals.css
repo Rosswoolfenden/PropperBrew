@@ -477,6 +477,8 @@ button.button:disabled { opacity: 0.6; cursor: default; }
 .manifest li { display: flex; justify-content: space-between; gap: 16px; }
 .manifest-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; }
 .manifest-total span:last-child { font: 800 1.5rem var(--font-headline); color: var(--primary); }
+.manifest-refund { padding-top: 4px; }
+.manifest-refund span:last-child { font-size: 1.1rem; color: var(--secondary); }
 .confirmation-actions { display: grid; justify-items: center; gap: 20px; }
 .confirmation-actions .button { width: 100%; box-sizing: border-box; }
 .rec-line a { color: var(--primary); }

@@ -138,6 +138,7 @@ export const ordersRouter = router({
       email: checkout.email,
       address: checkout.shippingAddress,
       totalPence: checkout.totalPence,
+      refundedPence: checkout.refundedPence,
       orders: rows.map(({ order, roaster }) => ({
         id: order.id,
         roaster,

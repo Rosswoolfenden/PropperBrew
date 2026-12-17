@@ -103,6 +103,12 @@ export function OrderConfirmation({ checkoutId }: { checkoutId: string }) {
           <span className="eyebrow">Total</span>
           <span>{formatGbp(o.totalPence)}</span>
         </div>
+        {o.refundedPence > 0 && (
+          <div className="manifest-total manifest-refund">
+            <span className="eyebrow">Refunded</span>
+            <span>{formatGbp(o.refundedPence)}</span>
+          </div>
+        )}
         <p className="muted">
           To {o.address.name}, {[o.address.line1, o.address.line2, o.address.city, o.address.postcode].filter(Boolean).join(", ")}. Receipt sent to {o.email}.
         </p>

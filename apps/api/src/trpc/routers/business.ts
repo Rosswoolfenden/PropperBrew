@@ -102,7 +102,7 @@ export const businessRouter = router({
           select r.id as roaster_id,
             (select count(*)::int from ${orders} o where o.roaster_id = r.id and o.created_at >= now() - interval '30 days'
                and o.status in ('paid', 'pushed_to_shopify', 'fulfilled', 'partially_fulfilled')) as orders,
-            (select coalesce(sum(o.subtotal_pence + o.shipping_pence - o.platform_fee_pence), 0)::int from ${orders} o
+            (select coalesce(sum(o.subtotal_pence + o.shipping_pence - o.platform_fee_pence - o.reversed_pence), 0)::int from ${orders} o
                where o.roaster_id = r.id and o.created_at >= now() - interval '30 days'
                and o.status in ('paid', 'pushed_to_shopify', 'fulfilled', 'partially_fulfilled')) as payout,
             (select count(*)::int from ${roasterFollows} f where f.roaster_id = r.id) as followers

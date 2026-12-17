@@ -525,6 +525,10 @@ export const checkouts = pgTable(
     /** The charge that paid for it: each roaster's transfer is made from it. */
     stripeChargeId: text("stripe_charge_id"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
+    /** Given back to the customer so far (refunds, or a dispute they won), in pence. */
+    refundedPence: integer("refunded_pence").notNull().default(0),
+    /** A card dispute: "open" while it's decided, then "won" or "lost". */
+    disputeStatus: text("dispute_status", { enum: ["open", "won", "lost"] }),
     ...timestamps,
   },
   (t) => [index("checkouts_user_idx").on(t.userId, t.createdAt)],
@@ -557,6 +561,8 @@ export const orders = pgTable(
     attempts: integer("attempts").notNull().default(0),
     /** Not retried before this (backing off after a failure). */
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    /** Taken back from the roaster's payout after a refund or a lost dispute, in pence. */
+    reversedPence: integer("reversed_pence").notNull().default(0),
     /** Someone's sending it right now, until this: nobody else does meanwhile, so it's never sent twice. */
     claimedUntil: timestamp("claimed_until", { withTimezone: true }),
     ...timestamps,

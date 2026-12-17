@@ -117,6 +117,8 @@ export async function deliverInvoice(db: Db, invoice: Stripe.Invoice) {
         stripeInvoiceId: invoice.id,
         stripeChargeId: chargeId,
         paidAt: new Date(),
+        // Refunded already (it couldn't be sent): Stripe's charge.refunded then has nothing new.
+        refundedPence: problem ? subtotal + sub.shippingPence : 0,
       })
       .onConflictDoNothing({ target: checkouts.stripeInvoiceId })
       .returning({ id: checkouts.id });

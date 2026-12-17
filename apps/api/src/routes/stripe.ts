@@ -6,6 +6,7 @@ import { roasters } from "@propperbrew/db";
 import { env } from "../env";
 import { db } from "../lib/db";
 import { pauseUndeliverableSubscriptions } from "../payments/deliverable";
+import { recordDispute, recordRefund } from "../payments/refunds";
 import { markCheckoutExpired, markCheckoutPaid } from "../payments/fulfil";
 import { payoutsReady, stripe } from "../payments/stripe";
 import { activateSubscription, deliverInvoice, syncSubscription } from "../payments/subscriptions";
@@ -48,6 +49,15 @@ stripeRoutes.post("/stripe/webhook", async (c) => {
       if (checkoutId) await markCheckoutExpired(db, checkoutId);
       break;
     }
+    case "charge.refunded":
+      await recordRefund(db, event.data.object);
+      break;
+    case "charge.dispute.created":
+      await recordDispute(db, event.data.object, false);
+      break;
+    case "charge.dispute.closed":
+      await recordDispute(db, event.data.object, true);
+      break;
     case "invoice.paid":
       await deliverInvoice(db, event.data.object);
       break;

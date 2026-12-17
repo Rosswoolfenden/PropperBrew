@@ -110,6 +110,12 @@ export default function OrderScreen() {
           <Eyebrow>Total</Eyebrow>
           <Text style={styles.big}>{formatGbp(o.totalPence)}</Text>
         </View>
+        {o.refundedPence > 0 && (
+          <View style={styles.row}>
+            <Eyebrow>Refunded</Eyebrow>
+            <Body>{formatGbp(o.refundedPence)}</Body>
+          </View>
+        )}
       </View>
 
       <View style={{ gap: 12 }}>
