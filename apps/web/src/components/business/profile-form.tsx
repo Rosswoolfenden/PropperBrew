@@ -66,8 +66,7 @@ export function ProfileForm({ roaster }: { roaster: Roaster }) {
     if (!result.success) {
       const found: Record<string, string> = {};
       for (const issue of result.error.issues) found[String(issue.path[0])] ??= MESSAGES[String(issue.path[0])] ?? issue.message;
-      showFormErrors(formEl);
-      return setErrors(found);
+      return showFormErrors(formEl, () => setErrors(found));
     }
     setErrors({});
     save.mutate(result.data);

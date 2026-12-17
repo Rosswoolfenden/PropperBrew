@@ -59,8 +59,7 @@ export function SubscribeForm({ roasterSlug, beanSlug }: { roasterSlug: string; 
     if (!result.success) {
       const found: Partial<Record<Key, string>> = {};
       for (const issue of result.error.issues) found[issue.path[0] as Key] ??= FIELDS.find((f) => f.key === issue.path[0])!.error;
-      showFormErrors(formEl);
-      return setErrors(found);
+      return showFormErrors(formEl, () => setErrors(found));
     }
     setErrors({});
     start.mutate({ variantId: variant.id, quantity, intervalWeeks: weeks, address: result.data, client: "web" });

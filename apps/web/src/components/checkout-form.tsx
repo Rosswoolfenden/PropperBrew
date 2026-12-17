@@ -48,8 +48,7 @@ export function CheckoutForm() {
         const key = issue.path[0] as Key;
         found[key] ??= FIELDS.find((f) => f.key === key)!.error;
       }
-      showFormErrors(formEl);
-      return setErrors(found);
+      return showFormErrors(formEl, () => setErrors(found));
     }
     setErrors({});
     start.mutate({ address: result.data, client: "web" });

@@ -106,8 +106,8 @@ export function RecipeForm({
         found[path] ??= MESSAGES[path] ?? (path.endsWith(".water") ? "Enter grams of water" : "Check this value");
       }
     }
+    if (!result.success || Object.keys(found).length > 0) return showFormErrors(formEl, () => setErrors(found));
     setErrors(found);
-    if (!result.success || Object.keys(found).length > 0) return showFormErrors(formEl);
     setBusy(true);
     setFailed(null);
     onSubmit(result.data)

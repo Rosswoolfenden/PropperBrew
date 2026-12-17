@@ -83,9 +83,10 @@ export function BrewForm({
     };
     const result = BrewLogInput.safeParse(input);
     if (!result.success) for (const issue of result.error.issues) found[String(issue.path[0])] ??= MESSAGES[String(issue.path[0])] ?? "Check this value";
-    setErrors(found);
-    if (result.success && Object.keys(found).length === 0) onSubmit(input);
-    else showFormErrors(formEl);
+    if (result.success && Object.keys(found).length === 0) {
+      setErrors(found);
+      onSubmit(input);
+    } else showFormErrors(formEl, () => setErrors(found));
   };
   const err = (key: string) => errors[key] && <span className="field-error">{errors[key]}</span>;
 

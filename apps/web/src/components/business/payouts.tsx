@@ -111,11 +111,12 @@ function Delivery({ roaster: r }: { roaster: Roaster }) {
     const result = DeliveryInput.safeParse({ roasterId: r.id, shippingFlatPence: toPence(flat), freeShippingThresholdPence: toPence(free) });
     if (!result.success) {
       const paths = result.error.issues.map((i) => i.path[0]);
-      showFormErrors(formEl);
-      return setErrors({
-        flat: paths.includes("shippingFlatPence") ? "Enter a delivery charge up to £50, like 3.95" : undefined,
-        free: paths.includes("freeShippingThresholdPence") ? "Enter an amount like 30, or leave it empty" : undefined,
-      });
+      return showFormErrors(formEl, () =>
+        setErrors({
+          flat: paths.includes("shippingFlatPence") ? "Enter a delivery charge up to £50, like 3.95" : undefined,
+          free: paths.includes("freeShippingThresholdPence") ? "Enter an amount like 30, or leave it empty" : undefined,
+        }),
+      );
     }
     setErrors({});
     save.mutate(result.data);
