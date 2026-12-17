@@ -10,7 +10,17 @@ export async function createContext({ req }: { req: Request }) {
 }
 export type Context = Awaited<ReturnType<typeof createContext>>;
 
-const t = initTRPC.context<Context>().create({ transformer: superjson });
+const t = initTRPC.context<Context>().create({
+  transformer: superjson,
+  /**
+   * Unexpected errors (a failed query, a bug) say only that something went wrong: their messages
+   * can include SQL and parameters. Errors we throw on purpose (TRPCError with a code) keep theirs.
+   */
+  errorFormatter({ shape, error }) {
+    if (error.code !== "INTERNAL_SERVER_ERROR") return shape;
+    return { ...shape, message: "Something went wrong. Please try again.", data: { ...shape.data, stack: undefined } };
+  },
+});
 
 export const router = t.router;
 export const publicProcedure = t.procedure;

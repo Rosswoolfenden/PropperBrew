@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { coffeeBeans, profiles, reviews, type Db } from "@propperbrew/db";
+import { TRPCError } from "@trpc/server";
+import { coffeeBeans, profiles, reviews, roasterMembers, type Db } from "@propperbrew/db";
 import { CreateReviewInput, ratingFromDb, ratingToDb, SENSORY_DIMENSIONS } from "@propperbrew/shared";
 import { assertOwnUpload } from "../../uploads/own";
 import { limitedProcedure, protectedProcedure, publicProcedure, router } from "../init";
@@ -56,6 +57,14 @@ export const reviewsRouter = router({
 
   /** One review per user per bean; re-submitting edits it. */
   upsert: limitedProcedure("review", 20).input(CreateReviewInput).mutation(async ({ ctx, input }) => {
+    const bean = await ctx.db.query.coffeeBeans.findFirst({ where: eq(coffeeBeans.id, input.coffeeBeanId), columns: { roasterId: true } });
+    if (!bean) throw new TRPCError({ code: "NOT_FOUND", message: "That coffee isn't on PropperBrew." });
+    // As with roaster reviews: a roaster's team can't rate its own coffees.
+    const member = await ctx.db.query.roasterMembers.findFirst({
+      where: and(eq(roasterMembers.roasterId, bean.roasterId), eq(roasterMembers.userId, ctx.user.id)),
+      columns: { role: true },
+    });
+    if (member) throw new TRPCError({ code: "FORBIDDEN", message: "You can't review your own roaster's coffee." });
     if (input.photoUrl) {
       const current = await ctx.db.query.reviews.findFirst({
         where: and(eq(reviews.userId, ctx.user.id), eq(reviews.coffeeBeanId, input.coffeeBeanId)),

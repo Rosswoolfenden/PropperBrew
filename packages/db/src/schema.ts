@@ -119,7 +119,12 @@ export const roasterMembers = pgTable(
     role: roasterRoleEnum("role").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.roasterId, t.userId] }), index("roaster_members_user_idx").on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.roasterId, t.userId] }),
+    index("roaster_members_user_idx").on(t.userId),
+    // One owner per roaster: two people joining at once can't both become it.
+    uniqueIndex("roaster_members_one_owner").on(t.roasterId).where(sql`${t.role} = 'owner'`),
+  ],
 );
 
 /**
@@ -548,6 +553,10 @@ export const orders = pgTable(
     /** Paying the roaster or creating their Shopify order failed: why, and how many tries so far. */
     lastError: text("last_error"),
     attempts: integer("attempts").notNull().default(0),
+    /** Not retried before this (backing off after a failure). */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    /** Someone's sending it right now, until this: nobody else does meanwhile, so it's never sent twice. */
+    claimedUntil: timestamp("claimed_until", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [

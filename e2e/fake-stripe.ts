@@ -5,8 +5,11 @@
  * STRIPE_API_BASE.
  *
  * Card 4242 4242 4242 4242 pays; 4000 0000 0000 0002 is declined, as on real Stripe test mode.
- * Subscription checkouts create a subscription and its first paid invoice; POST
- * /__subscriptions/:id/renew bills the next period. GET /__state shows what was created.
+ * Subscription checkouts create a subscription and its first paid invoice. As real Stripe may,
+ * the first invoice.paid arrives before checkout.session.completed, and invoices are shaped like
+ * the current API: no `charge` on the invoice; it's on the invoice's payment (GET
+ * /v1/invoice_payments). POST /__subscriptions/:id/renew bills the next period. GET /__state
+ * shows what was created.
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -54,20 +57,23 @@ const WEEK = 7 * 86_400;
 
 /** Bill one period of a subscription: a paid invoice, sent to the API like Stripe does. */
 async function billSubscription(sub: Subscription, reason: "subscription_create" | "subscription_cycle") {
+  const pi = { id: id("pi"), object: "payment_intent" as const, latest_charge: id("ch"), amount: sub.amount };
+  paymentIntents.set(pi.id, pi);
   const invoice = {
     id: id("in"),
     object: "invoice",
-    subscription: sub.id,
-    parent: { subscription_details: { subscription: sub.id } },
+    parent: { type: "subscription_details", subscription_details: { subscription: sub.id, metadata: sub.metadata } },
     customer: sub.customer,
     amount_paid: sub.amount,
-    charge: id("ch"),
     billing_reason: reason,
     status: "paid",
   };
   invoices.push(invoice);
+  invoicePayments.set(invoice.id, pi.id);
   await sendWebhook("invoice.paid", invoice);
 }
+/** Which PaymentIntent paid each invoice. */
+const invoicePayments = new Map<string, string>();
 const accounts = new Map<string, { id: string; object: "account"; email?: string; payouts_enabled: boolean; charges_enabled: boolean; capabilities: { transfers: string } }>();
 const idempotent = new Map<string, { status: number; body: unknown }>();
 /** Tests can hold webhooks back, to check the API copes when they're late. */
@@ -210,8 +216,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       };
       subscriptions.set(sub.id, sub);
       Object.assign(s, { status: "complete", payment_status: "paid", subscription: sub.id, customer: sub.customer });
-      await sendWebhook("checkout.session.completed", s);
+      // The first invoice first: Stripe doesn't promise the order, and this is the harder one.
       await billSubscription(sub, "subscription_create");
+      await sendWebhook("checkout.session.completed", s);
     } else {
       const pi = { id: id("pi"), object: "payment_intent" as const, latest_charge: id("ch"), amount: s.amount_total };
       paymentIntents.set(pi.id, pi);
@@ -315,7 +322,18 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return reply(200, sub);
     }
   }
+  if (req.method === "GET" && path === "/v1/invoice_payments") {
+    const invoiceId = url.searchParams.get("invoice") ?? "";
+    const pi = paymentIntents.get(invoicePayments.get(invoiceId) ?? "");
+    const data = pi ? [{ id: id("inpay"), object: "invoice_payment", invoice: invoiceId, status: "paid", payment: { type: "payment_intent", payment_intent: pi } }] : [];
+    return reply(200, { object: "list", data, has_more: false, url: "/v1/invoice_payments" });
+  }
   if (req.method === "POST" && path === "/v1/transfers") {
+    // The platform's own balance is empty here (as it is while card payments are pending), so a
+    // payout must say which charge it's drawn from.
+    if (!body.source_transaction) {
+      return reply(400, { error: { type: "invalid_request_error", code: "balance_insufficient", message: "Insufficient funds in Stripe account." } });
+    }
     const transfer = { id: id("tr"), object: "transfer", amount: Number(body.amount), currency: body.currency, destination: body.destination, transfer_group: body.transfer_group, source_transaction: body.source_transaction ?? null, metadata: body.metadata ?? {} };
     transfers.push(transfer);
     return reply(200, transfer);

@@ -301,6 +301,63 @@ test.describe("buying", () => {
   });
 });
 
+test.describe("when things go wrong after paying", () => {
+  const referenceOf = (checkoutId: string) => `PB-${checkoutId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const ordersTagged = async (request: APIRequestContext, reference: string) =>
+    ((await shopifyOrders(request)) as { order: { tags?: string[] } }[]).filter((o) => o.order.tags?.includes(reference));
+
+  test("Shopify created the order but its reply was lost: the retry finds it, not a second one", async ({ page, request }) => {
+    await request.post(`${fakeShopify}/__orders/lose-replies`, { data: "on" });
+    let checkoutId = "";
+    try {
+      await signIn(page, accounts.alice);
+      await addToBasket(page, kocherePath, 1);
+      await page.goto("/checkout");
+      await fillAddress(page);
+      await main(page).getByRole("button", { name: "Pay £17.95" }).click();
+      await page.getByRole("button", { name: "Pay £17.95" }).click();
+      await expect(main(page).getByRole("heading", { level: 1, name: "Your brew is on its way." })).toBeVisible();
+      checkoutId = page.url().split("/").at(-1)!;
+      expect(sql(`select status || '|' || attempts from orders where checkout_id = '${checkoutId}'`)).toBe("paid|1");
+    } finally {
+      await request.post(`${fakeShopify}/__orders/lose-replies`, { data: "off" });
+    }
+    const reference = referenceOf(checkoutId);
+    expect(await ordersTagged(request, reference)).toHaveLength(1);
+
+    // Its back-off over, the sweep tries again: it finds the order rather than making another.
+    sql(`update orders set next_attempt_at = now() where checkout_id = '${checkoutId}'`);
+    await expect.poll(() => sql(`select status from orders where checkout_id = '${checkoutId}'`), { timeout: 20_000 }).toBe("pushed_to_shopify");
+    expect(await ordersTagged(request, reference)).toHaveLength(1);
+    expect(sql(`select shopify_order_name is not null from orders where checkout_id = '${checkoutId}'`)).toBe("t");
+  });
+
+  test("a checkout paid without the webhook isn't expired: the sweep asks Stripe", async ({ page, request }) => {
+    await request.post(`${fakeStripe}/__webhooks`, { data: "off" });
+    let checkoutId = "";
+    try {
+      await signIn(page, accounts.alice);
+      await addToBasket(page, kocherePath, 1);
+      await page.goto("/checkout");
+      await fillAddress(page);
+      await main(page).getByRole("button", { name: "Pay £17.95" }).click();
+      await expect(page.getByRole("button", { name: "Pay £17.95" })).toBeVisible();
+      // Paid on Stripe, but nobody comes back to the order page to ask (the browser closed).
+      const paid = await request.post(page.url(), { form: { card: "4242424242424242" }, maxRedirects: 0 });
+      expect(paid.status()).toBe(303);
+      checkoutId = sql(`select id from checkouts where user_id = '${seed.alice.id}' order by created_at desc limit 1`);
+    } finally {
+      await request.post(`${fakeStripe}/__webhooks`, { data: "on" });
+    }
+    expect(sql(`select status from checkouts where id = '${checkoutId}'`)).toBe("open");
+
+    // A day later, it would have been expired as unpaid.
+    sql(`update checkouts set created_at = now() - interval '26 hours' where id = '${checkoutId}'`);
+    await expect.poll(() => sql(`select status from checkouts where id = '${checkoutId}'`), { timeout: 20_000 }).toBe("paid");
+    await expect.poll(() => sql(`select status from orders where checkout_id = '${checkoutId}'`), { timeout: 20_000 }).toBe("pushed_to_shopify");
+  });
+});
+
 test.describe("roasters", () => {
   // A roastery of their own for these tests, so turning payouts on doesn't change pages other tests use.
   const roastery = { id: "00000000-0000-4000-8000-000000000130", slug: "payout-test-roastery", name: "Payout Test Roastery" };

@@ -172,3 +172,17 @@ describe("real settings, worked out by hand from the sources", () => {
     assert.equal(findGrinder("my baratza encore")?.id, "baratza-encore");
   });
 });
+
+describe("settings that aren't one", () => {
+  test("text after the number, or a range, isn't read as a setting", () => {
+    const comandante = grinderById("comandante-c40")!;
+    const encore = grinderById("baratza-encore")!;
+    for (const text of ["2 turns", "24-26", "14 (medium)", "24 clicks, then 22"]) {
+      assert.equal(parseSetting(comandante, text), null, text);
+      assert.equal(parseSetting(encore, text), null, text);
+    }
+    assert.equal(parseSetting(comandante, "24 Clicks"), 24);
+    assert.equal(parseSetting(comandante, " 24 "), 24);
+    assert.equal(resolveGrind("Comandante C40", "2 turns"), null);
+  });
+});

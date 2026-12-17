@@ -120,6 +120,13 @@
       "when": 1796561107791,
       "tag": "20261206124507_social_sign_in_names",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797539711782,
+      "tag": "20261217203511_review_fixes",
+      "breakpoints": true
     }
   ]
 }

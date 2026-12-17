@@ -33,7 +33,7 @@ Everything is ready in the repo: `apps/api/fly.staging.toml`, `apps/web/fly.stag
 - [ ] **A separate Supabase project for staging** (London region).
   - Authentication settings:
     - Site URL `https://propperbrew-web-staging.fly.dev`
-    - add `/welcome`, `/reset-password` and `/account` on that address to the redirect URLs
+    - add `https://propperbrew-web-staging.fly.dev/**` to the redirect URLs (sign-in links, "Continue with Shopify" and confirmation emails come back to several pages)
     - minimum password length 8
     - email confirmation on
   - Storage: create a **public** bucket called `uploads`.
@@ -74,7 +74,7 @@ Everything is ready in the repo: `apps/api/fly.staging.toml`, `apps/web/fly.stag
     - turn on email confirmation
     - set the minimum password length to 8
     - set the Site URL to the website
-    - add the website's `/welcome`, `/reset-password` and `/account` to the redirect URLs
+    - add `https://<website>/**` to the redirect URLs (sign-in links, "Continue with Shopify" and confirmation emails come back to several pages)
   - Paste the email templates from `supabase/templates` and the subjects from `compose.yaml` into the email template settings.
   - In Storage, create a **public** bucket called `uploads`, then set `UPLOADS_DRIVER=supabase` on the API. Profile photos, review photos and logos go there.
 
@@ -140,8 +140,7 @@ The buttons are built and tested (README, "Accounts"). They only appear once a p
     - The secret expires after 6 months, so diarise renewing it.
   - **Send:** a message once it's on, and I'll add `apple` to the provider lists.
 
-- [ ] **Return addresses** (Supabase → Authentication → URL Configuration → Redirect URLs). Add:
-  - `https://<website>/sign-in`
+- [ ] **Return addresses** (Supabase → Authentication → URL Configuration → Redirect URLs). Besides `https://<website>/**` (above), add:
   - `propperbrew://sign-in` (the app)
   - `exp://**` while testing in Expo Go
 

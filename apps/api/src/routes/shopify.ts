@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { html } from "hono/html";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, ne } from "drizzle-orm";
 import { coffeeBeans, roasters } from "@propperbrew/db";
-import { slugify } from "@propperbrew/shared";
+import { freeRoasterSlug, slugify } from "@propperbrew/shared";
 import { env } from "../env";
 import { db } from "../lib/db";
 import { encrypt } from "../lib/crypto";
-import { readConnectToken } from "../business/connect-token";
+import { claimToken, readConnectToken } from "../business/connect-token";
 import { joinRoaster } from "../business/members";
 import { ensureAccount, signInLink } from "../lib/auth-admin";
 import { adminGraphql } from "../shopify/admin";
@@ -128,7 +128,7 @@ shopifyRoutes.get("/api/shopify/auth/callback", async (c) => {
   const grant = (await res.json()) as {
     access_token: string;
     scope: string;
-    associated_user?: { email?: string; email_verified?: boolean };
+    associated_user?: { email?: string; email_verified?: boolean; account_owner?: boolean };
   };
 
   return expected.mode === "login" ? finishLogin(c, shop, grant.associated_user) : finishInstall(c, shop, grant, expected, params);
@@ -167,7 +167,11 @@ async function finishInstall(
   const [roaster] = await db
     .insert(roasters)
     .values({
-      slug: slugify(shopInfo.name) || slugify(shop.replace(".myshopify.com", "")),
+      // A new roaster's address: not one of the site's own pages, nor another roaster's. (A
+      // reconnecting roaster keeps theirs; the conflict below only updates the token.)
+      slug: await freeRoasterSlug(slugify(shopInfo.name) || slugify(shop.replace(".myshopify.com", "")), async (slug) =>
+        Boolean(await db.query.roasters.findFirst({ where: and(eq(roasters.slug, slug), ne(roasters.shopifyDomain, shop)), columns: { id: true } })),
+      ),
       name: shopInfo.name,
       websiteUrl: shopInfo.url,
       shopifyDomain: shop,
@@ -180,12 +184,13 @@ async function finishInstall(
     .then((n) => console.info(`Backfilled ${n} products for ${shop}`))
     .catch((err) => console.error(`Backfill failed for ${shop}`, err));
 
-  // Started from the business dashboard: link the store to that account and go back there.
+  // Started from the business dashboard: back there with a claim, which the dashboard redeems as
+  // whoever is signed in. It only joins the store if that's the account that asked (see
+  // connect-token.ts): this browser may not be theirs.
   if (state.link) {
     const userId = await readConnectToken(state.link);
     if (!userId) return c.redirect(webUrl("/business/dashboard", { error: "link-expired" }));
-    await joinRoaster(db, roaster!.id, userId);
-    return c.redirect(webUrl("/business/dashboard", { connected: roaster!.slug }));
+    return c.redirect(webUrl("/business/dashboard", { claim: await claimToken(userId, roaster!.id) }));
   }
 
   const back = new URL("/shopify/app", env.PUBLIC_API_URL);
@@ -193,7 +198,7 @@ async function finishInstall(
   return c.redirect(back.toString());
 }
 
-async function finishLogin(c: Context, shop: string, staff: { email?: string; email_verified?: boolean } | undefined) {
+async function finishLogin(c: Context, shop: string, staff: { email?: string; email_verified?: boolean; account_owner?: boolean } | undefined) {
   const roaster = await db.query.roasters.findFirst({ where: eq(roasters.shopifyDomain, shop) });
   // Only roasters that have installed the app (and not removed it) can sign in this way.
   if (!roaster?.shopifyInstalledAt || roaster.shopifyUninstalledAt) {
@@ -202,7 +207,8 @@ async function finishLogin(c: Context, shop: string, staff: { email?: string; em
   if (!staff?.email || !staff.email_verified) return c.redirect(webUrl("/business", { error: "email-unverified" }));
 
   const userId = await ensureAccount(staff.email);
-  await joinRoaster(db, roaster.id, userId);
+  // Only the store's account owner can become the roaster's owner this way; other staff join as staff.
+  await joinRoaster(db, roaster.id, userId, { canOwn: staff.account_owner === true });
   return c.redirect(await signInLink(staff.email, webUrl("/business/dashboard")));
 }
 

@@ -46,11 +46,31 @@ export async function createShopifyOrder(input: {
       transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "PropperBrew", amountSet: money(input.totalPence) }],
       sourceIdentifier: input.reference,
       note: `Paid through PropperBrew (${input.reference}).`,
-      tags: ["PropperBrew"],
+      // The reference as a tag too, so a retry can find an order that was created but whose
+      // reply never arrived (findShopifyOrder).
+      tags: ["PropperBrew", input.reference],
     },
     options: { inventoryBehaviour: "DECREMENT_OBEYING_POLICY", sendReceipt: false, sendFulfillmentReceipt: true },
   });
   const { order, userErrors } = data.orderCreate;
   if (!order || userErrors.length > 0) throw new ShopifyAdminError(`orderCreate: ${userErrors.map((e) => e.message).join("; ") || "no order returned"}`);
   return order;
+}
+
+const FIND_ORDER = /* GraphQL */ `
+  query PropperBrewFindOrder($query: String!) {
+    orders(first: 1, query: $query) {
+      nodes { id name }
+    }
+  }
+`;
+
+/**
+ * The order already created in the roaster's Shopify for this PropperBrew reference, if there is
+ * one: before trying again, so an order whose reply got lost isn't created (and shipped) twice.
+ */
+export async function findShopifyOrder(roasterId: string, reference: string): Promise<{ id: string; name: string } | null> {
+  const admin = await adminForRoaster(roasterId);
+  const data = await admin<{ orders: { nodes: { id: string; name: string }[] } }>(FIND_ORDER, { query: `tag:'${reference}'` });
+  return data.orders.nodes[0] ?? null;
 }

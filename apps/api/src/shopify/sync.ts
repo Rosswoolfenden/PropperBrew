@@ -171,11 +171,12 @@ export async function syncProduct(roaster: Roaster, product: NormalizedProduct):
     await announceNewCoffee(roaster, beanId).catch((err) => console.error("Couldn't tell followers about a new coffee:", err));
   }
 
-  // Variants removed on Shopify: keep the row (order history references it) but make it unbuyable.
+  // Variants removed on Shopify: keep the row (order history references it) but make it unbuyable,
+  // including roast-to-order ones that never run out.
   const liveIds = product.variants.map((v) => v.shopifyVariantId);
   await db
     .update(shopifyVariants)
-    .set({ inStock: false })
+    .set({ inStock: false, alwaysAvailable: false })
     .where(
       and(
         eq(shopifyVariants.shopifyProductRowId, row!.id),

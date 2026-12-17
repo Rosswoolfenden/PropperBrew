@@ -11,7 +11,8 @@ import {
   RoasterProfileInput,
   type RoasterRole,
 } from "@propperbrew/shared";
-import { connectToken } from "../../business/connect-token";
+import { connectToken, readClaimToken } from "../../business/connect-token";
+import { joinRoaster } from "../../business/members";
 import { env } from "../../env";
 import { checkoutEnabled, payoutsReady, requireStripe } from "../../payments/stripe";
 import { limitedProcedure, protectedProcedure, router } from "../init";
@@ -356,5 +357,21 @@ export const businessRouter = router({
     url.searchParams.set("shop", shop);
     url.searchParams.set("link", await connectToken(ctx.user.id));
     return { url: url.toString() };
+  }),
+
+  /**
+   * Back from connecting a store: join it, if the signed-in account is the one that asked (the
+   * claim names it). Anyone else's browser finishing the connection can't join them, or itself.
+   */
+  claimStore: limitedProcedure("connect", 10).input(z.object({ claim: z.string().min(1).max(2000) })).mutation(async ({ ctx, input }) => {
+    const claim = await readClaimToken(input.claim);
+    if (!claim) throw new TRPCError({ code: "BAD_REQUEST", message: "That connection took too long to finish. Please connect your store again." });
+    if (claim.userId !== ctx.user.id) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "This store was connected from a different account. Sign in with that account to finish." });
+    }
+    const roaster = await ctx.db.query.roasters.findFirst({ where: eq(roasters.id, claim.roasterId), columns: { id: true, slug: true } });
+    if (!roaster) throw new TRPCError({ code: "NOT_FOUND" });
+    const role = await joinRoaster(ctx.db, roaster.id, ctx.user.id);
+    return { slug: roaster.slug, role };
   }),
 });

@@ -20,7 +20,8 @@ import { appRouter } from "./trpc/router";
 
 const app = new Hono();
 
-app.use(logger());
+// Paths only: query strings can hold connect tokens, Shopify's OAuth code and tRPC inputs.
+app.use(logger((message, ...rest) => console.log(message.replace(/\?\S*/, ""), ...rest)));
 
 app.get("/health", async (c) => {
   await db.execute(sql`select 1`);
@@ -44,13 +45,17 @@ app.use(
   trpcServer({
     router: appRouter,
     createContext: (_opts, c) => createContext({ req: c.req.raw }),
+    // The details of unexpected errors stay here; the client is told only that something went wrong.
+    onError: ({ error, path }) => {
+      if (error.code === "INTERNAL_SERVER_ERROR") console.error(`tRPC ${path ?? "?"} failed:`, error.cause ?? error);
+    },
   }),
 );
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.info(`PropperBrew API listening on :${info.port}`);
 });
-const timers = [startWebhookSweeper(), startRestNotificationJob(), ...(checkoutEnabled ? [startOrderSweeper(db)] : [])];
+const timers = [startWebhookSweeper(), startRestNotificationJob(), ...(checkoutEnabled ? [startOrderSweeper(db, env.ORDER_SWEEP_SECONDS * 1000)] : [])];
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {

@@ -23,3 +23,24 @@ test("no answer from the auth service says so, rather than its raw error", () =>
   assert.equal(authMessage({ name: "AuthRetryableFetchError", message: "Aborted", status: 0 }), "We couldn't reach PropperBrew. Check your connection and try again.");
   assert.equal(authMessage({ code: "invalid_credentials", message: "Invalid login credentials", status: 400 }), "That email and password don't match an account.");
 });
+
+test("roaster addresses avoid the site's own pages and other roasters", async () => {
+  const { freeRoasterSlug, RESERVED_ROASTER_SLUGS } = await import("./format");
+  const takenBy = (slugs: string[]) => async (slug: string) => slugs.includes(slug);
+  assert.equal(await freeRoasterSlug("north-star", takenBy([])), "north-star");
+  assert.equal(await freeRoasterSlug("search", takenBy([])), "search-2");
+  assert.equal(await freeRoasterSlug("north-star", takenBy(["north-star", "north-star-2"])), "north-star-3");
+  assert.equal(await freeRoasterSlug("", takenBy([])), "roaster");
+  assert.ok(RESERVED_ROASTER_SLUGS.has("business"));
+});
+
+test("every page at the website's top level is a reserved roaster address", async () => {
+  const { readdirSync } = await import("node:fs");
+  const { RESERVED_ROASTER_SLUGS } = await import("./format");
+  const app = new URL("../../../apps/web/src/app/", import.meta.url);
+  const pages = readdirSync(app, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !/^[[(_@]/.test(d.name))
+    .map((d) => d.name);
+  assert.ok(pages.length > 5);
+  for (const page of pages) assert.ok(RESERVED_ROASTER_SLUGS.has(page), `/${page} isn't in RESERVED_ROASTER_SLUGS`);
+});

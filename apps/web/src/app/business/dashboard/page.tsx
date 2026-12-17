@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { formatGbp } from "@propperbrew/shared";
 import { useSession, useTRPC } from "@/app/providers";
 import { Feedback } from "@/components/business/feedback";
@@ -32,13 +32,33 @@ function Dashboard() {
   const router = useRouter();
   const params = useSearchParams();
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const justConnected = params.get("connected");
+  const claim = params.get("claim");
+  // Right after connecting, products sync in the background: keep looking until coffees arrive,
+  // for a minute (a store with no coffee products would otherwise be asked forever).
+  const [pollUntil] = useState(() => Date.now() + 60_000);
   const me = useQuery({
     ...trpc.business.me.queryOptions(),
     enabled: !!session,
-    // Right after connecting, products sync in the background: keep looking until coffees arrive.
-    refetchInterval: (q) => (justConnected && !q.state.data?.roasters.some((r) => r.coffees.length > 0) ? 2000 : false),
+    refetchInterval: (q) => (justConnected && Date.now() < pollUntil && !q.state.data?.roasters.some((r) => r.coffees.length > 0) ? 2000 : false),
   });
+
+  // Back from Shopify with a store to join: only joined if this is the account that started it.
+  const claimStore = useMutation(
+    trpc.business.claimStore.mutationOptions({
+      onSuccess: async ({ slug }) => {
+        await queryClient.invalidateQueries({ queryKey: trpc.business.pathKey() });
+        router.replace(`/business/dashboard?connected=${encodeURIComponent(slug)}`);
+      },
+    }),
+  );
+  const claimed = useRef(false);
+  useEffect(() => {
+    if (!claim || !session || claimed.current) return;
+    claimed.current = true;
+    claimStore.mutate({ claim });
+  }, [claim, session, claimStore]);
 
   useEffect(() => {
     if (ready && !session) router.replace("/business");
@@ -60,6 +80,16 @@ function Dashboard() {
       {connected && (
         <p className="alert alert-info" role="status">
           {connected.name} is connected. Your products sync from Shopify automatically.
+        </p>
+      )}
+      {claim && claimStore.isPending && (
+        <p className="alert alert-info" role="status">
+          Connecting your store…
+        </p>
+      )}
+      {claimStore.error && (
+        <p className="alert alert-error" role="alert">
+          {claimStore.error.message}
         </p>
       )}
       {params.get("error") === "link-expired" && (

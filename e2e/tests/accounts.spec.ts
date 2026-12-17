@@ -3,7 +3,7 @@
  * service, and Shopify (e2e/fake-shopify.ts) for connecting a store and "Continue with Shopify".
  */
 import { expect, test, type Page } from "@playwright/test";
-import { accounts, apiUrl, emailTo, seed, seededShopDomains, sql } from "../fixtures";
+import { accessToken, accounts, apiUrl, emailTo, seed, seededShopDomains, sql, supabaseUrl } from "../fixtures";
 
 const unique = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** The name the fake Shopify gives a shop: "corner-ab12" → "Corner Ab12". */
@@ -169,6 +169,58 @@ test.describe("roasters", () => {
     // Products sync in the background; the dashboard picks them up.
     await expect(panel.locator(".coffee-line")).toHaveText([/House Espresso.*In stock.*£10\.50/], { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "Connect another store" })).toBeVisible();
+  });
+
+  test("someone else's connect link can't put them on your store's team", async ({ page, browser, request }) => {
+    // The North Star owner makes a connect link for a store that isn't theirs, and sends it on.
+    const handle = unique("victim");
+    const owner = { id: "00000000-0000-4000-8000-00000000000c", email: accounts.northStarOwner.email };
+    const res = await request.post(`${apiUrl}/trpc/business.connectShopifyUrl`, {
+      headers: { authorization: `Bearer ${accessToken(owner).token}` },
+      data: { json: { shop: handle } },
+    });
+    const link = (await res.json()).result.data.json.url as string;
+
+    // The store's real owner, signed in to their own business account, opens it: Shopify approves.
+    await createAccount(page, "/business", `${unique("owner")}@roaster.test`);
+    await page.goto(link);
+    await expect(page).toHaveURL(/\/business\/dashboard\?claim=/);
+    await expect(alert(page)).toHaveText("This store was connected from a different account. Sign in with that account to finish.");
+    // Neither of them is on the store's team.
+    expect(sql(`select count(*) from roaster_members m join roasters r on r.id = m.roaster_id where r.shopify_domain = '${handle}.myshopify.com'`)).toBe("0");
+
+    // Opened signed out, it goes nowhere either.
+    const stranger = await browser.newPage();
+    await stranger.goto(link);
+    await expect(stranger).toHaveURL(/\/business$/);
+    expect(sql(`select count(*) from roaster_members m join roasters r on r.id = m.roaster_id where r.shopify_domain = '${handle}.myshopify.com'`)).toBe("0");
+    await stranger.close();
+  });
+
+  test("Continue with Shopify doesn't adopt an account someone else registered with that email and never confirmed", async ({ page, request }) => {
+    // Someone registers Hackney Heights' staff email, with their own password, and never confirms it.
+    const email = "owner@hackney-heights.test";
+    sql(`delete from auth.users where email = '${email}'`);
+    const signup = await request.post(`${supabaseUrl}/auth/v1/signup`, {
+      headers: { apikey: "e2e-anon-key" },
+      data: { email, password: "squatters-password" },
+    });
+    expect(signup.ok()).toBe(true);
+    expect(sql(`select email_confirmed_at is null from auth.users where email = '${email}'`)).toBe("t");
+    try {
+      // The real staff member signs in through Shopify, and gets in.
+      await page.goto("/business");
+      await page.getByLabel("Shopify store", { exact: true }).fill("hackney-heights");
+      await page.getByRole("button", { name: "Continue with Shopify" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Hackney Heights" })).toBeVisible();
+      await banner(page).getByRole("button", { name: "Sign out" }).click();
+
+      // The first password doesn't open the roaster's account.
+      await signIn(page, email, "squatters-password", "/business");
+      await expect(alert(page)).toHaveText("That email and password don't match an account.");
+    } finally {
+      sql(`delete from auth.users where email = '${email}'`);
+    }
   });
 
   test("Continue with Shopify signs a store's staff member in", async ({ page }) => {

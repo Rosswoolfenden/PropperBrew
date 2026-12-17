@@ -7,7 +7,9 @@
  * hands back a staff member whose email isn't verified.
  *
  * Orders the API creates (orderCreate) are kept for tests to read at GET /__orders. POST
- * /__orders/fail with "on" makes orderCreate fail until it's turned "off" again.
+ * /__orders/fail with "on" makes orderCreate fail until it's turned "off" again;
+ * /__orders/lose-replies with "on" creates the order but answers 502, as if the reply got lost.
+ * Orders can be found by tag (`orders(query: "tag:'PB-…'")`), as on Shopify.
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -16,6 +18,7 @@ import { apiEnv, ports } from "./fixtures";
 const grants = new Map<string, { shop: string; perUser: boolean }>();
 const createdOrders: { shop: string; order: Record<string, unknown>; options: Record<string, unknown> }[] = [];
 let failOrders = false;
+let loseReplies = false;
 
 const handleOf = (shop: string) => shop.replace(/\.myshopify\.com$/, "");
 const titleCase = (handle: string) => handle.replace(/(^|-)(\w)/g, (_, dash, c: string) => `${dash ? " " : ""}${c.toUpperCase()}`);
@@ -49,6 +52,10 @@ createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/__orders/fail") {
     failOrders = (await readBody(req)) === "on";
     return json(res, 200, { failOrders });
+  }
+  if (req.method === "POST" && url.pathname === "/__orders/lose-replies") {
+    loseReplies = (await readBody(req)) === "on";
+    return json(res, 200, { loseReplies });
   }
 
   const [, shop, ...rest] = url.pathname.split("/");
@@ -100,8 +107,17 @@ createServer(async (req, res) => {
     if (query.includes("orderCreate(")) {
       if (failOrders) return json(res, 200, { data: { orderCreate: { order: null, userErrors: [{ field: ["order"], message: "Shopify is having a moment" }] } } });
       createdOrders.push({ shop, order: variables!.order!, options: variables!.options ?? {} });
+      // Created, but the reply goes missing (the connection drops).
+      if (loseReplies) return json(res, 502, { errors: "Bad gateway" });
       const number = 1000 + createdOrders.length;
       return json(res, 200, { data: { orderCreate: { order: { id: `gid://shopify/Order/${number}`, name: `#${number}` }, userErrors: [] } } });
+    }
+    // Finding an order by tag: `tag:'PB-…'`.
+    if (query.includes("orders(")) {
+      const tag = /tag:'([^']+)'/.exec(String(variables?.query ?? ""))?.[1];
+      const index = createdOrders.findIndex((o) => o.shop === shop && ((o.order.tags as string[] | undefined) ?? []).includes(tag ?? ""));
+      const nodes = index < 0 ? [] : [{ id: `gid://shopify/Order/${1001 + index}`, name: `#${1001 + index}` }];
+      return json(res, 200, { data: { orders: { nodes } } });
     }
     if (query.includes("shop {")) {
       return json(res, 200, { data: { shop: { name: titleCase(handleOf(shop)), url: `https://${shop}` } } });

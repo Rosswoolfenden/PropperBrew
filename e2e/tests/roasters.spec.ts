@@ -1,6 +1,6 @@
 /** Roaster pages and the roaster tools in the business dashboard. */
 import { expect, test, type Page } from "@playwright/test";
-import { accounts, apiUrl, seed, sql } from "../fixtures";
+import { accessToken, accounts, apiUrl, seed, sql } from "../fixtures";
 
 const SEEDED_RECOMMENDATION = "00000000-0000-4000-8000-000000000601";
 const main = (page: Page) => page.getByRole("main");
@@ -199,6 +199,16 @@ test.describe("roaster tools", () => {
     // Their own grinder needs no translating.
     await page.getByLabel("Your grinder").selectOption({ label: "Comandante C40" });
     await expect(grind).not.toContainText("On your");
+  });
+
+  test("a roaster's team can't review its own coffee", async ({ request }) => {
+    const owner = { id: "00000000-0000-4000-8000-00000000000c", email: accounts.northStarOwner.email };
+    const res = await request.post(`${apiUrl}/trpc/reviews.upsert`, {
+      headers: { authorization: `Bearer ${accessToken(owner).token}` },
+      data: { json: { coffeeBeanId: seed.inStock.id, rating: 5, tastingNotes: [] } },
+    });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).error.json.message).toBe("You can't review your own roaster's coffee.");
   });
 
   test("see what people are saying about your coffees", async ({ page }) => {

@@ -154,5 +154,6 @@ async function handleUninstall(shopDomain: string) {
     .select({ id: shopifyProducts.id })
     .from(shopifyProducts)
     .where(eq(shopifyProducts.roasterId, roaster.id));
-  await db.update(shopifyVariants).set({ inStock: false }).where(inArray(shopifyVariants.shopifyProductRowId, productIds));
+  // Roast-to-order coffees are "always available", so that goes too (a reinstall's sync puts it back).
+  await db.update(shopifyVariants).set({ inStock: false, alwaysAvailable: false }).where(inArray(shopifyVariants.shopifyProductRowId, productIds));
 }

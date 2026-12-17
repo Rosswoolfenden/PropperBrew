@@ -9,6 +9,8 @@ export async function sendExpoPush(
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ to, sound: "default", ...message }),
+    // One slow send mustn't hold up the rest.
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) console.warn(`Expo push failed (${res.status}): ${await res.text()}`);
 }

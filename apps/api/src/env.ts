@@ -4,6 +4,8 @@ const Env = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().default(4000),
+    /** How often to retry paid orders that didn't reach the roaster. Shorter in the e2e tests. */
+    ORDER_SWEEP_SECONDS: z.coerce.number().positive().default(60),
     PUBLIC_API_URL: z.url(),
     /** The website, where business sign-in and the Shopify connect flow send people back to. */
     PUBLIC_WEB_URL: z.url().default("http://localhost:3000"),

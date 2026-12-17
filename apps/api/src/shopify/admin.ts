@@ -17,6 +17,8 @@ export async function adminGraphql<T>(
     method: "POST",
     headers: { "content-type": "application/json", "x-shopify-access-token": accessToken },
     body: JSON.stringify({ query, variables }),
+    // A hung call mustn't hold an order's claim (or a webhook) forever.
+    signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new ShopifyAdminError(`Shopify ${shop} ${res.status}: ${await res.text()}`);
   const json = (await res.json()) as { data?: T; errors?: unknown };

@@ -67,7 +67,7 @@ export function parseSetting(g: Grinder, text: string | null | undefined): numbe
   const t = (text ?? "").trim().replace(",", ".");
   let value: number | null = null;
   // Clicks counted out, on grinders that click: "75 clicks".
-  const clicks = /^(\d+)\s*clicks?\b/i.exec(t);
+  const clicks = /^(\d+)\s*clicks?$/i.exec(t);
   if (clicks && (g.scale.kind === "rotation" || g.scale.kind === "turns" || g.scale.kind === "clicks")) {
     value = Number(clicks[1]);
   } else if (g.scale.kind === "rotation") {
@@ -84,7 +84,8 @@ export function parseSetting(g: Grinder, text: string | null | undefined): numbe
     const parts = /^(\d+)(?:\.(\d))?$/.exec(t);
     if (parts && Number(parts[2] ?? 0) < g.scale.subSteps) value = Number(parts[1]) * g.scale.subSteps + Number(parts[2] ?? 0);
   } else {
-    const number = /^(\d+(?:\.\d+)?)/.exec(t);
+    // The whole setting must be a number: "2 turns" or "24-26" isn't one, so it stays as written.
+    const number = /^(\d+(?:\.\d+)?)$/.exec(t);
     if (number) value = Number(number[1]);
   }
   if (value === null || value < g.min || value > g.max) return null;

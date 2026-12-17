@@ -33,10 +33,17 @@ export async function deleteAuthUser(userId: string) {
   await admin(`users/${userId}`, undefined, "DELETE");
 }
 
-/** The account for `email`, creating a confirmed business account if there isn't one. */
+/**
+ * The account for `email`, creating a confirmed business account if there isn't one. An account
+ * with that email that was never confirmed is replaced, not adopted: whoever made it never proved
+ * the address is theirs, and their password would otherwise sign in to the roaster's team.
+ */
 export async function ensureAccount(email: string): Promise<string> {
-  const [existing] = await db.execute<{ id: string }>(sql`select id from auth.users where lower(email) = lower(${email}) limit 1`);
-  if (existing) return existing.id;
+  const [existing] = await db.execute<{ id: string; confirmed: boolean }>(
+    sql`select id, email_confirmed_at is not null as confirmed from auth.users where lower(email) = lower(${email}) limit 1`,
+  );
+  if (existing?.confirmed) return existing.id;
+  if (existing) await deleteAuthUser(existing.id);
   const user = await admin<{ id: string }>("users", {
     email,
     email_confirm: true,

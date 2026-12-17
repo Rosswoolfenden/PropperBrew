@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { brewRecipes, profiles, recipeVotes, reviews, roasterMembers, roasters, subscriptions, uploads } from "@propperbrew/db";
 import { DELETE_ACCOUNT_PHRASE, UserProfileInput } from "@propperbrew/shared";
@@ -22,8 +22,19 @@ export const meRouter = router({
         const current = await ctx.db.query.profiles.findFirst({ where: eq(profiles.id, ctx.user.id), columns: { avatarUrl: true } });
         if (input.avatarUrl !== current?.avatarUrl) await assertOwnUpload(ctx.db, ctx.user.id, input.avatarUrl, "avatar");
       }
-      const [profile] = await ctx.db.update(profiles).set(input).where(eq(profiles.id, ctx.user.id)).returning();
-      return profile;
+      if (Object.keys(input).length === 0) return ctx.db.query.profiles.findFirst({ where: eq(profiles.id, ctx.user.id) });
+      return ctx.db.transaction(async (tx) => {
+        // A phone gets one person's notifications: whoever registered it last (someone who signed
+        // out without clearing it, or whose session ran out, stops getting them here).
+        if (input.expoPushToken) {
+          await tx
+            .update(profiles)
+            .set({ expoPushToken: null })
+            .where(and(eq(profiles.expoPushToken, input.expoPushToken), ne(profiles.id, ctx.user.id)));
+        }
+        const [profile] = await tx.update(profiles).set(input).where(eq(profiles.id, ctx.user.id)).returning();
+        return profile;
+      });
     }),
 
   /**
@@ -75,7 +86,11 @@ export const meRouter = router({
         await ctx.db.update(subscriptions).set({ status: "cancelled", nextDeliveryAt: null }).where(eq(subscriptions.id, sub.id));
       }
 
-      const photos = await ctx.db.select({ url: uploads.url }).from(uploads).where(eq(uploads.userId, userId));
+      // A logo they uploaded for a roaster belongs to the roaster now, so it stays.
+      const photos = await ctx.db
+        .select({ url: uploads.url })
+        .from(uploads)
+        .where(and(eq(uploads.userId, userId), sql`not exists (select 1 from ${roasters} where ${roasters.logoUrl} = ${uploads.url})`));
       await deleteAuthUser(userId);
       // Their photos go too (the rows went with the profile).
       for (const { url } of photos) {

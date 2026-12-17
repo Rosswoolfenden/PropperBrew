@@ -14,6 +14,8 @@ export const jwtSecret = "e2e-jwt-secret-with-at-least-32-characters";
 export const apiEnv = {
   NODE_ENV: "test",
   PORT: String(ports.api),
+  // Retry unsent orders every couple of seconds, so tests don't wait a minute.
+  ORDER_SWEEP_SECONDS: "2",
   PUBLIC_API_URL: apiUrl,
   PUBLIC_WEB_URL: webUrl,
   DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${ports.db}/postgres`,

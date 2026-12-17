@@ -1,11 +1,18 @@
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { basketItems, checkouts, orderLines, orders, roasters, shopifyVariants, type Db } from "@propperbrew/db";
 import { orderReference } from "@propperbrew/shared";
-import { createShopifyOrder } from "../shopify/orders";
+import { createShopifyOrder, findShopifyOrder } from "../shopify/orders";
 import { requireStripe } from "./stripe";
 
-/** Give up on paying a roaster or creating their Shopify order after this many tries (then it needs a person). */
-export const MAX_ATTEMPTS = 5;
+/**
+ * Give up on paying a roaster or creating their Shopify order after this many tries (then it needs
+ * a person). Tries back off from a minute to an hour, so this covers about six hours of outage.
+ */
+export const MAX_ATTEMPTS = 12;
+/** Minutes before the next try, after `attempts` failures: 1, 2, 4… up to an hour. */
+const backoffMinutes = (attempts: number) => Math.min(2 ** Math.max(attempts - 1, 0), 60);
+/** How long one try may take before someone else may pick the order up (Stripe and Shopify calls time out sooner). */
+const CLAIM = sql`now() + interval '3 minutes'`;
 
 /**
  * Stripe says the checkout is paid. Safe to call more than once (webhook retries, the order page
@@ -13,7 +20,8 @@ export const MAX_ATTEMPTS = 5;
  */
 export async function markCheckoutPaid(db: Db, checkoutId: string, payment: { paymentIntentId: string | null }) {
   const current = await db.query.checkouts.findFirst({ where: eq(checkouts.id, checkoutId), columns: { status: true } });
-  if (current?.status !== "open") return;
+  // Expired too: a payment Stripe confirms late (its webhook retries for days) still counts.
+  if (current?.status !== "open" && current?.status !== "expired") return;
   const chargeId = payment.paymentIntentId
     ? await requireStripe()
         .paymentIntents.retrieve(payment.paymentIntentId)
@@ -24,13 +32,13 @@ export async function markCheckoutPaid(db: Db, checkoutId: string, payment: { pa
     const [checkout] = await tx
       .update(checkouts)
       .set({ status: "paid", paidAt: new Date(), stripePaymentIntentId: payment.paymentIntentId, stripeChargeId: chargeId, updatedAt: new Date() })
-      .where(and(eq(checkouts.id, checkoutId), eq(checkouts.status, "open")))
+      .where(and(eq(checkouts.id, checkoutId), inArray(checkouts.status, ["open", "expired"])))
       .returning();
     if (!checkout) return null;
     const paidOrders = await tx
       .update(orders)
       .set({ status: "paid", stripePaymentIntentId: payment.paymentIntentId, updatedAt: new Date() })
-      .where(and(eq(orders.checkoutId, checkoutId), eq(orders.status, "pending_payment")))
+      .where(and(eq(orders.checkoutId, checkoutId), inArray(orders.status, ["pending_payment", "failed"])))
       .returning({ id: orders.id });
     // What they bought leaves their basket (anything they added since stays).
     const bought = await tx
@@ -64,13 +72,20 @@ export async function fulfilCheckout(db: Db, checkoutId: string) {
 }
 
 async function fulfilOrder(db: Db, orderId: string) {
+  // Claim it first: a slow try, an overlapping sweep or a second server can't send it twice.
+  const [claimed] = await db
+    .update(orders)
+    .set({ claimedUntil: CLAIM })
+    .where(and(eq(orders.id, orderId), eq(orders.status, "paid"), or(isNull(orders.claimedUntil), lt(orders.claimedUntil, sql`now()`))))
+    .returning({ id: orders.id });
+  if (!claimed) return;
   const [row] = await db
     .select({ order: orders, checkout: checkouts, roaster: { stripeAccountId: roasters.stripeAccountId } })
     .from(orders)
     .innerJoin(checkouts, eq(checkouts.id, orders.checkoutId))
     .innerJoin(roasters, eq(roasters.id, orders.roasterId))
     .where(eq(orders.id, orderId));
-  if (!row || row.order.status !== "paid") return;
+  if (!row) return;
   const { order, checkout, roaster } = row;
   const reference = orderReference(checkout.id);
 
@@ -98,7 +113,9 @@ async function fulfilOrder(db: Db, orderId: string) {
       .from(orderLines)
       .innerJoin(shopifyVariants, eq(shopifyVariants.id, orderLines.shopifyVariantRowId))
       .where(eq(orderLines.orderId, order.id));
-    const shopifyOrder = await createShopifyOrder({
+    // Tried before: the order may have been created even though the reply never came.
+    const existing = order.attempts > 0 ? await findShopifyOrder(order.roasterId, reference) : null;
+    const shopifyOrder = existing ?? await createShopifyOrder({
       roasterId: order.roasterId,
       reference,
       email: checkout.email,
@@ -109,38 +126,76 @@ async function fulfilOrder(db: Db, orderId: string) {
     });
     await db
       .update(orders)
-      .set({ status: "pushed_to_shopify", shopifyOrderId: shopifyOrder.id, shopifyOrderName: shopifyOrder.name, lastError: null, updatedAt: new Date() })
+      .set({ status: "pushed_to_shopify", shopifyOrderId: shopifyOrder.id, shopifyOrderName: shopifyOrder.name, lastError: null, claimedUntil: null, updatedAt: new Date() })
       .where(and(eq(orders.id, order.id), eq(orders.status, "paid")));
   } catch (err) {
     console.error(`Order ${order.id} (${reference}) not sent yet:`, err);
     await db
       .update(orders)
-      .set({ attempts: sql`${orders.attempts} + 1`, lastError: err instanceof Error ? err.message : String(err), updatedAt: new Date() })
+      .set({
+        attempts: sql`${orders.attempts} + 1`,
+        lastError: err instanceof Error ? err.message : String(err),
+        nextAttemptAt: sql`now() + make_interval(mins => ${backoffMinutes(order.attempts + 1)})`,
+        claimedUntil: null,
+        updatedAt: new Date(),
+      })
       .where(eq(orders.id, order.id));
   }
 }
 
 /**
- * Every minute: retry paid orders that didn't reach the roaster (Stripe or Shopify was down), and
- * expire checkouts nobody paid for (Stripe sessions last 24 hours).
+ * Every minute: retry paid orders that didn't reach the roaster (Stripe or Shopify was down), once
+ * their back-off has passed, and close checkouts nobody paid for (Stripe sessions last 24 hours).
  */
 export function startOrderSweeper(db: Db, intervalMs = 60_000) {
+  let running = false;
   const run = async () => {
+    // One sweep at a time: a slow one mustn't overlap the next.
+    if (running) return;
+    running = true;
     try {
       const stuck = await db
         .select({ id: orders.id })
         .from(orders)
-        .where(and(eq(orders.status, "paid"), lt(orders.attempts, MAX_ATTEMPTS), lt(orders.updatedAt, sql`now() - interval '30 seconds'`)));
+        .where(
+          and(
+            eq(orders.status, "paid"),
+            lt(orders.attempts, MAX_ATTEMPTS),
+            // Its first try happens when it's paid; the sweep is for retries, and for first tries
+            // that never finished (the server stopped mid-way).
+            or(sql`${orders.attempts} > 0`, lt(orders.updatedAt, sql`now() - interval '2 minutes'`)),
+            or(isNull(orders.nextAttemptAt), lte(orders.nextAttemptAt, sql`now()`)),
+          ),
+        );
       for (const { id } of stuck) await fulfilOrder(db, id);
 
       const stale = await db
-        .select({ id: checkouts.id })
+        .select({ id: checkouts.id, stripeSessionId: checkouts.stripeSessionId })
         .from(checkouts)
         .where(and(eq(checkouts.status, "open"), lt(checkouts.createdAt, sql`now() - interval '25 hours'`)));
-      for (const { id } of stale) await markCheckoutExpired(db, id);
+      for (const checkout of stale) {
+        await closeStaleCheckout(db, checkout).catch((err) => console.error(`Couldn't close checkout ${checkout.id}:`, err));
+      }
     } catch (err) {
       console.error("Order sweeper failed:", err);
+    } finally {
+      running = false;
     }
   };
   return setInterval(run, intervalMs);
+}
+
+/**
+ * A checkout still open after Stripe's session would have ended. Ask Stripe rather than assume:
+ * if the webhook never arrived (misconfigured, or the API was down), it may have been paid.
+ */
+async function closeStaleCheckout(db: Db, checkout: { id: string; stripeSessionId: string | null }) {
+  if (!checkout.stripeSessionId) return markCheckoutExpired(db, checkout.id);
+  const session = await requireStripe().checkout.sessions.retrieve(checkout.stripeSessionId);
+  if (session.payment_status === "paid" || session.payment_status === "no_payment_required") {
+    const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null);
+    return markCheckoutPaid(db, checkout.id, { paymentIntentId });
+  }
+  if (session.status === "open") await requireStripe().checkout.sessions.expire(checkout.stripeSessionId);
+  return markCheckoutExpired(db, checkout.id);
 }

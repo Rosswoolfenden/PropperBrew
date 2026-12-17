@@ -50,3 +50,23 @@ export function parseDuration(text: string): number | null {
   if (minutes !== undefined && Number(seconds) > 59) return null;
   return Number(minutes ?? 0) * 60 + Number(seconds);
 }
+
+/**
+ * Roaster pages live at the website's top level (/<roaster>), so a roaster can't have the address
+ * of one of the site's own pages, or it could never be reached. Keep in step with apps/web/src/app.
+ */
+export const RESERVED_ROASTER_SLUGS: ReadonlySet<string> = new Set([
+  "account", "basket", "business", "checkout", "forgot-password", "journal", "orders", "reset-password",
+  "search", "sign-in", "subscriptions", "u", "welcome",
+  // Not pages yet, but would be confusing as a roaster's address.
+  "about", "admin", "api", "app", "help", "login", "privacy", "settings", "sitemap", "support", "terms",
+]);
+
+/** The first of `base`, `base-2`, `base-3`… that isn't reserved and that `taken` says is free. */
+export async function freeRoasterSlug(base: string, taken: (slug: string) => Promise<boolean>): Promise<string> {
+  const root = base || "roaster";
+  for (let n = 1; ; n++) {
+    const slug = n === 1 ? root : `${root.slice(0, 76)}-${n}`;
+    if (!RESERVED_ROASTER_SLUGS.has(slug) && !(await taken(slug))) return slug;
+  }
+}
