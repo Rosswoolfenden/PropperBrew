@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSession } from "@/session";
 import { fonts, themed } from "@/theme";
 import { useTRPC, type RouterOutputs } from "@/trpc";
-import { Body, Button, Eyebrow, Frame, GUTTER, Headline, Loading, Stars } from "@/ui";
+import { Body, Button, Eyebrow, Frame, GUTTER, Headline, LoadError, Loading, Stars } from "@/ui";
 
 const REST_LABEL = { resting: "Resting", peak: "At its peak", past_peak: "Past peak" } as const;
 const when = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
@@ -20,7 +20,10 @@ export default function JournalScreen() {
   const styles = useStyles();
 
   if (!ready || (session && (shelf.isPending || journal.isPending))) return <Loading />;
-  if (!session || shelf.error || journal.error) {
+  if (session && (shelf.error || journal.error)) {
+    return <LoadError what="your journal" onRetry={() => (shelf.refetch(), journal.refetch())} />;
+  }
+  if (!session) {
     return (
       <View style={styles.message}>
         <Body italic muted>
@@ -75,7 +78,7 @@ export default function JournalScreen() {
                     href={{ pathname: "/brew/new", params: { beanId: item.bean.id, beanName: item.bean.name, shelfEntryId: item.id } }}
                     asChild
                   >
-                    <Pressable role="link" aria-label={`Log a brew of ${item.bean.name}`} style={styles.prompt}>
+                    <Pressable role="link" aria-label={`Log a brew of ${item.bean.name}`} style={styles.prompt} hitSlop={10}>
                       <Text style={styles.promptText}>Log a brew</Text>
                     </Pressable>
                   </Link>
@@ -85,7 +88,7 @@ export default function JournalScreen() {
                       href={{ pathname: "/review/[roaster]/[bean]", params: { roaster: item.bean.roaster.slug, bean: item.bean.slug } }}
                       asChild
                     >
-                      <Pressable role="link" aria-label={`How was ${item.bean.name}? Review it`} style={styles.prompt}>
+                      <Pressable role="link" aria-label={`How was ${item.bean.name}? Review it`} style={styles.prompt} hitSlop={10}>
                         <Text style={styles.promptText}>How was it? Review →</Text>
                       </Pressable>
                     </Link>

@@ -26,6 +26,16 @@ export function Loading() {
   return <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />;
 }
 
+/** Signed in, but loading failed: say so and offer to try again (rather than asking them to sign in). */
+export function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <View role="alert" style={{ padding: GUTTER, gap: 16 }}>
+      <Body muted>We couldn&apos;t load {what}. Check your connection and try again.</Body>
+      <Button label="Try again" variant="secondary" onPress={onRetry} />
+    </View>
+  );
+}
+
 /** Small uppercase metadata label, e.g. "ROAST LEVEL". */
 export function Eyebrow({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   const styles = useStyles();
@@ -73,12 +83,16 @@ export function Chip({ label, small, pill }: { label: string; small?: boolean; p
   );
 }
 
-export function FilterChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+/**
+ * A chip to pick or toggle. `radio` for one choice of several inside a radiogroup, so screen
+ * readers announce it as chosen or not. The touch area reaches 44pt above and below the chip.
+ */
+export function FilterChip({ label, selected, onPress, radio }: { label: string; selected: boolean; onPress: () => void; radio?: boolean }) {
   const styles = useStyles();
   return (
     <Pressable
-      role="button"
-      aria-selected={selected}
+      {...(radio ? { role: "radio" as const, "aria-checked": selected } : { role: "button" as const, "aria-selected": selected })}
+      hitSlop={{ top: 8, bottom: 8 }}
       onPress={onPress}
       style={({ pressed }) => [styles.filter, selected && styles.filterSelected, pressed && styles.pressed]}
     >

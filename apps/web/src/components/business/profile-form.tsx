@@ -7,6 +7,8 @@ import { refreshRoasterPages } from "@/app/[roaster]/actions";
 import { useTRPC } from "@/app/providers";
 import { PhotoPicker } from "../photo-picker";
 import type { RouterOutputs } from "@/lib/trpc";
+import { accessToken } from "@/lib/supabase";
+import { showFormErrors } from "@/lib/form-errors";
 
 type Roaster = RouterOutputs["business"]["me"]["roasters"][number];
 
@@ -40,7 +42,7 @@ export function ProfileForm({ roaster }: { roaster: Roaster }) {
   const save = useMutation(
     trpc.business.updateProfile.mutationOptions({
       onSuccess: async () => {
-        await refreshRoasterPages(roaster.slug);
+        await refreshRoasterPages(await accessToken(), roaster.slug);
         await queryClient.invalidateQueries({ queryKey: trpc.business.pathKey() });
         setSaved(true);
       },
@@ -54,6 +56,7 @@ export function ProfileForm({ roaster }: { roaster: Roaster }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const year = form.establishedYear.trim();
     const result = RoasterProfileInput.safeParse({
       roasterId: roaster.id,
@@ -63,6 +66,7 @@ export function ProfileForm({ roaster }: { roaster: Roaster }) {
     if (!result.success) {
       const found: Record<string, string> = {};
       for (const issue of result.error.issues) found[String(issue.path[0])] ??= MESSAGES[String(issue.path[0])] ?? issue.message;
+      showFormErrors(formEl);
       return setErrors(found);
     }
     setErrors({});

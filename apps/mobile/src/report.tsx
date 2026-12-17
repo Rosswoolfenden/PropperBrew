@@ -60,7 +60,7 @@ export function ReportButton({
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
         <View style={styles.backdrop}>
-          <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 16 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             <View role="dialog" aria-label={`Report ${what}`} style={{ gap: 16 }}>
               <Headline>What&apos;s wrong?</Headline>
               <View role="radiogroup" aria-label="What's wrong?" style={{ gap: 6 }}>

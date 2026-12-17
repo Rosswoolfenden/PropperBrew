@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { formatGbp, intervalLabel } from "@propperbrew/shared";
 import { useTRPC } from "@/app/providers";
 
+const CONFIRM_WAIT_MS = 60_000;
+
 const STATUS = { active: "Active", paused: "Paused", cancelled: "Cancelled", pending: "Setting up" } as const;
 const date = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
@@ -15,11 +17,18 @@ export function SubscriptionsView() {
   const queryClient = useQueryClient();
   const [started, setStarted] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Waited a minute for Stripe to confirm: stop asking, and say so.
+  const [waitedTooLong, setWaitedTooLong] = useState(false);
   useEffect(() => setStarted(new URLSearchParams(window.location.search).get("started")), []);
+  useEffect(() => {
+    if (!started) return;
+    const timer = setTimeout(() => setWaitedTooLong(true), CONFIRM_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [started]);
   const mine = useQuery({
     ...trpc.subscriptions.mine.queryOptions(),
     // Just subscribed: Stripe confirms it in a moment.
-    refetchInterval: (q) => (started && !q.state.data?.some((s) => s.id === started) ? 1500 : false),
+    refetchInterval: (q) => (started && !waitedTooLong && !q.state.data?.some((s) => s.id === started) ? 1500 : false),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: trpc.subscriptions.pathKey() });
   const pause = useMutation(trpc.subscriptions.pause.mutationOptions({ onSuccess: refresh }));
@@ -36,7 +45,11 @@ export function SubscriptionsView() {
     <div className="stack">
       {started && (
         <p className="alert alert-info" role="status">
-          {justStarted ? "You're subscribed. Your first bag is on its way." : "Confirming your subscription…"}
+          {justStarted
+            ? "You're subscribed. Your first bag is on its way."
+            : waitedTooLong
+              ? "Stripe is taking longer than usual to confirm your subscription. Refresh this page in a minute."
+              : "Confirming your subscription…"}
         </p>
       )}
       {error && (

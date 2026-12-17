@@ -4,7 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import superjson from "superjson";
 import type { AppRouter } from "@propperbrew/api/router";
 import { hadStoredSession, isSigningOut, supabase } from "@/lib/supabase";
@@ -40,6 +40,7 @@ export function Providers({ children }: { children: ReactNode }) {
     }),
   );
   const [auth, setAuth] = useState<Auth>({ session: null, ready: false, expired: false });
+  const userId = useRef<string | null>(null);
 
   useEffect(() => {
     // Fires once with the current session (INITIAL_SESSION), then on every change.
@@ -47,8 +48,13 @@ export function Providers({ children }: { children: ReactNode }) {
       // Decided now: by the time React runs the update, a deliberate sign-out has finished.
       const endedUnasked = (event === "INITIAL_SESSION" && hadStoredSession) || (event === "SIGNED_OUT" && !isSigningOut());
       setAuth((prev) => ({ session, ready: true, expired: session ? false : endedUnasked || prev.expired }));
-      // Per-person data (your account, your roasters) changes with who's signed in.
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT") queryClient.invalidateQueries();
+      // Per-person data (your account, your roasters) changes with who's signed in. Someone else
+      // (or nobody) now: drop everything cached, so the last person's basket or name never shows.
+      // The same person again: just refetch.
+      const nextUserId = session?.user.id ?? null;
+      if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && userId.current && userId.current !== nextUserId)) queryClient.clear();
+      else if (event === "SIGNED_IN") queryClient.invalidateQueries();
+      userId.current = nextUserId;
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient]);

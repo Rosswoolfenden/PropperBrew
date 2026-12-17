@@ -25,7 +25,8 @@ function Bell() {
   const colors = useColors();
   const { session } = useSession();
   const list = useQuery({ ...trpc.notifications.list.queryOptions(), enabled: !!session, refetchInterval: 60_000 });
-  const unread = list.data?.unread ?? 0;
+  // Signed out: nothing unread, whatever was cached.
+  const unread = session ? (list.data?.unread ?? 0) : 0;
   return (
     <View>
       <HeaderIcon icon="notifications-none" label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} onPress={() => router.push("/notifications")} />

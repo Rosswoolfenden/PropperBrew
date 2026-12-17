@@ -43,3 +43,9 @@ export async function signOut() {
   }
 }
 export const isSigningOut = () => signingOut;
+
+/** The signed-in person's access token (or "" signed out), for server actions that check who's asking. */
+export async function accessToken(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? "";
+}

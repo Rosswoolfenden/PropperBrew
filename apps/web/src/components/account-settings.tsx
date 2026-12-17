@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { DELETE_ACCOUNT_PHRASE } from "@propperbrew/shared";
 import { useSession, useTRPC } from "@/app/providers";
 import { authMessage, MIN_PASSWORD, siteUrl } from "@/lib/auth";
-import { signOut, supabase } from "@/lib/supabase";
+import { initialLinkError, signOut, supabase } from "@/lib/supabase";
 
 type Note = { tone: "error" | "info"; text: string } | null;
 
@@ -32,12 +32,13 @@ function Section({ title, children, className = "" }: { title: string; children:
 export function AccountSettings() {
   const { session } = useSession();
   const email = session!.user.email ?? "";
-  const [arrived, setArrived] = useState<"email" | "password" | null>(null);
+  const [arrived, setArrived] = useState<"email" | "password" | "bad-link" | null>(null);
 
   // Back from a confirmation or reset link. (The session's email updates as the link signs them in.)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("email") === "changed") setArrived("email");
+    // A used or expired link lands here too: then nothing changed, so don't say it did.
+    if (params.get("email") === "changed") setArrived(initialLinkError ? "bad-link" : "email");
     if (params.get("password") === "changed") setArrived("password");
     if (params.size > 0) window.history.replaceState(null, "", "/account");
   }, []);
@@ -45,7 +46,11 @@ export function AccountSettings() {
   return (
     <div className="account">
       <Notice
-        note={arrived && { tone: "info", text: arrived === "email" ? `Your email is now ${email}.` : "Your password has been changed." }}
+        note={
+          arrived === "bad-link"
+            ? { tone: "error", text: `${initialLinkError} Your email is still ${email}.` }
+            : arrived && { tone: "info", text: arrived === "email" ? `Your email is now ${email}.` : "Your password has been changed." }
+        }
       />
       <ChangeEmail email={email} />
       <ChangePassword email={email} />

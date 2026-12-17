@@ -1,7 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatGbp, radius } from "@propperbrew/shared";
 import { router, useLocalSearchParams } from "expo-router";
+import { useEffect } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { fonts, themed, useColors } from "@/theme";
 import { useTRPC } from "@/trpc";
@@ -27,6 +28,12 @@ export default function OrderScreen() {
     retry: (n, err) => err.data?.code !== "NOT_FOUND" && err.data?.code !== "BAD_REQUEST" && n < 2,
     refetchInterval: (q) => (q.state.data?.status === "open" ? 2000 : false),
   });
+  // Paid: the server has emptied the basket, so the tab's badge and the basket screen catch up.
+  const queryClient = useQueryClient();
+  const paid = order.data?.status === "paid";
+  useEffect(() => {
+    if (paid) queryClient.invalidateQueries({ queryKey: trpc.basket.pathKey() });
+  }, [paid, queryClient, trpc]);
 
   if (order.isPending) return <Loading />;
   if (order.error) {

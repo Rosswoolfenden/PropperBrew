@@ -22,14 +22,15 @@ export function AuthForm({ accountType, redirectTo }: { accountType: AccountType
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  // Back from Google or Apple without signing in: say why.
-  const [message, setMessage] = useState<Message | null>(initialSocialError ? { tone: "error", text: initialSocialError } : null);
+  const [message, setMessage] = useState<Message | null>(null);
   // The confirmation link brings them back here, signed in.
   const confirmUrl = () => siteUrl(redirectTo);
 
-  // Back from Google or Apple without signing in: keep only where they were going in the address.
+  // Back from Google or Apple without signing in: say why, and keep only where they were going in
+  // the address. After the first render, since the reason was in the address the server never saw.
   useEffect(() => {
     if (!initialSocialError) return;
+    setMessage({ tone: "error", text: initialSocialError });
     const url = new URL(window.location.href);
     const next = url.searchParams.get("next");
     window.history.replaceState(null, "", url.pathname + (next ? `?next=${encodeURIComponent(next)}` : ""));

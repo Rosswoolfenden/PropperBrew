@@ -15,6 +15,7 @@ import {
   type BrewMethod,
   type Grinder,
 } from "@propperbrew/shared";
+import { showFormErrors } from "@/lib/form-errors";
 
 type StepDraft = { key: number; time: string; water: string; title: string; note: string };
 
@@ -75,6 +76,7 @@ export function RecipeForm({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const found: Record<string, string> = {};
     if (!f.dose.trim()) found.coffeeDoseG = "Enter the coffee dose";
     if (!f.water.trim()) found.waterWeightG = "Enter the total water";
@@ -105,7 +107,7 @@ export function RecipeForm({
       }
     }
     setErrors(found);
-    if (!result.success || Object.keys(found).length > 0) return;
+    if (!result.success || Object.keys(found).length > 0) return showFormErrors(formEl);
     setBusy(true);
     setFailed(null);
     onSubmit(result.data)

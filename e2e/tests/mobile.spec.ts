@@ -889,6 +889,38 @@ test.describe("basket and checkout", () => {
   });
 });
 
+test.describe("add to my shelf", () => {
+  const started = new Date().toISOString();
+  test.afterAll(() => sql(`delete from shelf_entries where user_id = '${seed.alice.id}' and created_at > '${started}'`));
+
+  test("signed out, it asks you to sign in", async ({ page }) => {
+    await page.goto(beanPath);
+    await page.getByRole("button", { name: "Add to my shelf" }).click();
+    await expect(page).toHaveURL("/sign-in");
+  });
+
+  test("the bag shows up in the Journal tab straight away", async ({ page }) => {
+    await signIn(page);
+    // The Journal tab first, so it's already loaded (and stays mounted) when the bag is added.
+    await page.goto("/journal");
+    const shelf = page.getByRole("region", { name: "On your shelf" }).filter({ visible: true });
+    const bags = shelf.getByRole("heading", { name: seed.inStock.name, exact: true });
+    await expect(bags.first()).toBeVisible();
+    const before = await bags.count();
+
+    await page.getByRole("tab", { name: "Explore" }).click();
+    await page.getByRole("region", { name: `${seed.roaster.name} coffees` }).getByRole("link").filter({ hasText: seed.inStock.name }).click();
+    await expect(page).toHaveURL(beanPath);
+    await page.getByRole("button", { name: "Add to my shelf" }).click();
+    await expect(page.getByRole("button", { name: "Add to my shelf" })).toBeEnabled();
+
+    // Back to the tabs (the coffee opened on top of them), then to the Journal tab as it was.
+    await page.goBack();
+    await page.getByRole("tab", { name: "Journal" }).click();
+    await expect(bags).toHaveCount(before + 1);
+  });
+});
+
 test.describe("shelf", () => {
   test("asks signed-out users to sign in, then shows the sign-in form", async ({ page }) => {
     await page.goto("/journal");
@@ -1164,7 +1196,7 @@ test.describe("brew journal", () => {
     const form = page.getByRole("form", { name: "Brew" }).filter({ visible: true });
     await form.getByRole("button", { name: "Save brew" }).click();
     await expect(form.getByText("Enter the coffee dose")).toBeVisible();
-    await form.getByRole("button", { name: "AeroPress", exact: true }).click();
+    await form.getByRole("radio", { name: "AeroPress", exact: true }).click();
     await form.getByLabel("Coffee (g)").fill("15");
     await form.getByLabel("Water (g)").fill("230");
     await expect(form.getByLabel("Ratio 1:15.3")).toBeVisible();
@@ -1217,7 +1249,7 @@ test.describe("brew journal", () => {
     await page.getByRole("button", { name: "Log this brew" }).click();
     await expect(page.getByText("Starting from the recipe.", { exact: false })).toBeVisible();
     const form = page.getByRole("form", { name: "Brew" }).filter({ visible: true });
-    await expect(form.getByRole("button", { name: "V60 Pour-Over", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(form.getByRole("radio", { name: "V60 Pour-Over", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(form.getByLabel("Coffee (g)")).toHaveValue("15");
     await form.getByRole("button", { name: "Save brew" }).click();
     await expect(page).toHaveURL("/journal");
@@ -1327,7 +1359,7 @@ test.describe("subscriptions", () => {
     await page.goto(`/bean/${seed.kochere.roasterSlug}/${seed.kochere.slug}`);
     await page.getByRole("button", { name: "Subscribe: every 2 or 4 weeks" }).click();
     await expect(page).toHaveURL(/\/subscribe\?/);
-    await page.getByRole("button", { name: "Every 4 weeks", exact: true }).click();
+    await page.getByRole("radio", { name: "Every 4 weeks", exact: true }).click();
     const summary = page.getByRole("region", { name: "Your subscription" });
     await expect(summary).toContainText("Every 4 weeks · £17.95");
     await page.getByLabel("Full name").fill("Alice Smith");
@@ -1341,9 +1373,11 @@ test.describe("subscriptions", () => {
     await expect(stripe.getByRole("heading", { name: "Payment received" })).toBeVisible();
     await stripe.close();
 
-    await expect(page).toHaveURL("/subscriptions");
+    // Watching for the new one (?started=) until Stripe has confirmed it.
+    await expect(page).toHaveURL(/\/subscriptions\?started=[0-9a-f-]{36}$/);
     const card = page.getByRole("region", { name: "Kochere Natural · 250g / Wholebean" });
     await expect(card).toContainText("Active");
+    await expect(page.getByText("Confirming your subscription…")).toHaveCount(0);
     await expect(card).toContainText("every 4 weeks · £17.95 each time");
     await card.getByRole("button", { name: "Pause" }).click();
     await expect(card).toContainText("Paused: nothing is sent or charged until you resume.");

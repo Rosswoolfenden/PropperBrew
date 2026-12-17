@@ -1,7 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useEffect } from "react";
 import { formatGbp } from "@propperbrew/shared";
 import { useTRPC } from "@/app/providers";
 
@@ -26,6 +27,13 @@ export function OrderConfirmation({ checkoutId }: { checkoutId: string }) {
     retry: (n, err) => err.data?.code !== "NOT_FOUND" && n < 2,
     refetchInterval: (q) => (q.state.data?.status === "open" ? 2000 : false),
   });
+
+  // Paid: the server has emptied the basket, so the header's count needs to catch up.
+  const queryClient = useQueryClient();
+  const paid = order.data?.status === "paid";
+  useEffect(() => {
+    if (paid) queryClient.invalidateQueries({ queryKey: trpc.basket.pathKey() });
+  }, [paid, queryClient, trpc]);
 
   if (!valid || order.error?.data?.code === "NOT_FOUND" || order.error?.data?.code === "BAD_REQUEST") {
     return <p className="note">We can&apos;t find that order.</p>;

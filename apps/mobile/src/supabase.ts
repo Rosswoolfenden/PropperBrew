@@ -81,7 +81,8 @@ export async function signOut() {
   signedOutOnPurpose = true;
   changed();
   try {
-    await supabase.auth.signOut();
+    // This device only: signing out of the app shouldn't sign them out of the website too.
+    await supabase.auth.signOut({ scope: "local" });
   } finally {
     signingOut = false;
   }

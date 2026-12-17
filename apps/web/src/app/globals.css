@@ -569,3 +569,6 @@ button.button:disabled { opacity: 0.6; cursor: default; }
 .follow-button { width: auto; justify-self: start; margin-top: 8px; }
 .following { margin-bottom: 48px; }
 .add-recipe { width: auto; justify-self: start; margin-bottom: 24px; }
+
+/* Focused when it opens, so keyboard and screen-reader users land in it; no ring on the wrapper itself. */
+.journal-editor { scroll-margin-top: 96px; outline: none; }

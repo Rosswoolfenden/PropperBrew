@@ -12,3 +12,9 @@ export const api = createTRPCClient<AppRouter>({
 });
 
 export type RouterOutputs = inferRouterOutputs<AppRouter>;
+
+/** Server-side client acting as a signed-in person, for checking who's asking. */
+export const apiAs = (accessToken: string) =>
+  createTRPCClient<AppRouter>({
+    links: [httpBatchLink({ url: `${apiUrl}/trpc`, transformer: superjson, headers: { authorization: `Bearer ${accessToken}` } })],
+  });

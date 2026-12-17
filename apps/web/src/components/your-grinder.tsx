@@ -27,10 +27,11 @@ const read = () => {
     return null;
   }
 };
+/** Chosen "no grinder": kept, so the one on their profile doesn't come straight back. */
+const NONE = "none";
 function choose(id: string) {
   try {
-    if (id) window.localStorage.setItem(KEY, id);
-    else window.localStorage.removeItem(KEY);
+    window.localStorage.setItem(KEY, id || NONE);
   } catch {
     // Storage blocked: the choice lasts until the page closes.
   }
@@ -42,7 +43,7 @@ function useMyGrinder(): { chosen: string | null; grinder: Grinder | undefined }
   const { session } = useSession();
   const trpc = useTRPC();
   const me = useQuery({ ...trpc.me.get.queryOptions(), enabled: !!session && !chosen });
-  return { chosen, grinder: grinderById(chosen) ?? findGrinder(me.data?.defaultGrinder) };
+  return { chosen, grinder: chosen ? grinderById(chosen) : findGrinder(me.data?.defaultGrinder) };
 }
 
 /** "Your grinder": which grinder to translate recipes' grind settings to. */

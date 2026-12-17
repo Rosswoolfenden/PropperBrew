@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import type { inferRouterOutputs } from "@trpc/server";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import superjson from "superjson";
 import type { AppRouter } from "@propperbrew/api/router";
 import { supabase } from "./supabase";
@@ -29,10 +29,16 @@ export function ApiProvider({ children }: { children: ReactNode }) {
       ],
     }),
   );
-  // Per-user fields (e.g. whether you've upvoted a recipe) change when you sign in or out.
+  // Per-user data changes with who's signed in. Someone else (or nobody) now: drop everything
+  // cached, so the last person's basket, journal or notifications never show. The same person
+  // again: just refetch (e.g. whether you've upvoted a recipe).
+  const userId = useRef<string | null>(null);
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT") queryClient.invalidateQueries();
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id ?? null;
+      if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && userId.current && userId.current !== next)) queryClient.clear();
+      else if (event === "SIGNED_IN") queryClient.invalidateQueries();
+      userId.current = next;
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient]);

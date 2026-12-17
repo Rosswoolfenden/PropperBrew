@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -45,8 +45,15 @@ export default function BeanScreen() {
     ...trpc.brews.list.queryOptions({ coffeeBeanId: bean.data?.id ?? "", limit: 1 }),
     enabled: !!bean.data && !!session,
   });
+  const queryClient = useQueryClient();
+  // The Journal tab stays mounted, so tell it there's a new bag.
   const addToShelf = useMutation(
-    trpc.shelf.add.mutationOptions({ onSuccess: () => Alert.alert("Added to your shelf") }),
+    trpc.shelf.add.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: trpc.shelf.pathKey() });
+        Alert.alert("Added to your shelf");
+      },
+    }),
   );
 
   if (bean.isPending) return <Loading />;
@@ -109,7 +116,18 @@ export default function BeanScreen() {
         </View>
 
         <View style={{ gap: 12 }}>
-          <Button label="Add to my shelf" icon="inventory-2" variant="secondary" onPress={() => addToShelf.mutate({ coffeeBeanId: b.id })} />
+          <Button
+            label={addToShelf.isPending ? "Adding…" : "Add to my shelf"}
+            icon="inventory-2"
+            variant="secondary"
+            disabled={!ready || addToShelf.isPending}
+            onPress={() => (session ? addToShelf.mutate({ coffeeBeanId: b.id }) : router.push("/sign-in"))}
+          />
+          {addToShelf.error && (
+            <Text role="alert" style={styles.shelfError}>
+              We couldn&apos;t add it to your shelf. Try again.
+            </Text>
+          )}
           <Button
             label="Log a brew"
             icon="edit-note"
@@ -249,6 +267,7 @@ const useStyles = themed((c) =>
   StyleSheet.create({
     container: { padding: GUTTER, paddingBottom: 64, gap: 40 },
     block: { gap: 16 },
+    shelfError: { fontFamily: fonts.label, fontSize: 14, color: c.error },
     titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 16 },
     price: { fontFamily: fonts.bodyItalic, fontSize: 20, lineHeight: 30, color: c.secondary },
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

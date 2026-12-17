@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BREW_METHOD_LABELS, brewRatio, formatDuration } from "@propperbrew/shared";
 import { useTRPC } from "@/app/providers";
 import type { RouterOutputs } from "@/lib/trpc";
@@ -28,6 +28,13 @@ export function JournalView() {
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: trpc.brews.pathKey() }), queryClient.invalidateQueries({ queryKey: trpc.shelf.pathKey() })]);
   const finish = useMutation(trpc.shelf.finish.mutationOptions({ onSuccess: refresh }));
   const remove = useMutation(trpc.brews.delete.mutationOptions({ onSuccess: refresh }));
+  // The editor opens above the shelf, maybe far above where they clicked: take them to it.
+  const editorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editing || !editorRef.current) return;
+    editorRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    editorRef.current.focus({ preventScroll: true });
+  }, [editing]);
 
   if (shelf.isPending || journal.isPending) return <p className="muted">Loading your journal…</p>;
   if (shelf.error || journal.error) return <p className="alert alert-error">We couldn&apos;t load your journal. Refresh to try again.</p>;
@@ -48,7 +55,17 @@ export function JournalView() {
         ))}
       </dl>
 
-      {editing && <Editor editing={editing} onDone={() => setEditing(null)} />}
+      {(finish.error || remove.error) && (
+        <p className="alert alert-error" role="alert">
+          {finish.error ? "We couldn't mark that bag finished." : "We couldn't delete that brew."} Try again.
+        </p>
+      )}
+
+      {editing && (
+        <div ref={editorRef} tabIndex={-1} className="journal-editor">
+          <Editor editing={editing} onDone={() => setEditing(null)} />
+        </div>
+      )}
 
       <section aria-labelledby="shelf-heading">
         <h2 id="shelf-heading">On your shelf</h2>

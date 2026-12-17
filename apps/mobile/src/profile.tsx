@@ -31,7 +31,7 @@ export function ProfileScreen({ username, children }: { username: string; childr
     );
   }
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <ProfileView profile={profile.data}>{children}</ProfileView>
     </ScrollView>
   );

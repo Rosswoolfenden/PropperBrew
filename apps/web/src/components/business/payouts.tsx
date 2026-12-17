@@ -7,6 +7,8 @@ import { DEFAULT_SHIPPING_PENCE, DeliveryInput, formatGbp } from "@propperbrew/s
 import { refreshAllCoffeePages } from "@/app/[roaster]/actions";
 import { useTRPC } from "@/app/providers";
 import type { RouterOutputs } from "@/lib/trpc";
+import { accessToken } from "@/lib/supabase";
+import { showFormErrors } from "@/lib/form-errors";
 
 type Roaster = RouterOutputs["business"]["me"]["roasters"][number];
 
@@ -27,7 +29,7 @@ export function Payouts({ roaster: r }: { roaster: Roaster }) {
   const refresh = useMutation(
     trpc.business.refreshPayouts.mutationOptions({
       onSuccess: async ({ enabled }) => {
-        if (enabled) await refreshAllCoffeePages(r.slug);
+        if (enabled) await refreshAllCoffeePages(await accessToken(), r.slug);
         await queryClient.invalidateQueries({ queryKey: trpc.business.pathKey() });
       },
     }),
@@ -96,7 +98,7 @@ function Delivery({ roaster: r }: { roaster: Roaster }) {
   const save = useMutation(
     trpc.business.updateDelivery.mutationOptions({
       onSuccess: async () => {
-        await refreshAllCoffeePages(r.slug);
+        await refreshAllCoffeePages(await accessToken(), r.slug);
         await queryClient.invalidateQueries({ queryKey: trpc.business.pathKey() });
         setSaved(true);
       },
@@ -105,9 +107,11 @@ function Delivery({ roaster: r }: { roaster: Roaster }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const result = DeliveryInput.safeParse({ roasterId: r.id, shippingFlatPence: toPence(flat), freeShippingThresholdPence: toPence(free) });
     if (!result.success) {
       const paths = result.error.issues.map((i) => i.path[0]);
+      showFormErrors(formEl);
       return setErrors({
         flat: paths.includes("shippingFlatPence") ? "Enter a delivery charge up to £50, like 3.95" : undefined,
         free: paths.includes("freeShippingThresholdPence") ? "Enter an amount like 30, or leave it empty" : undefined,

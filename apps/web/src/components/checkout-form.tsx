@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { formatGbp, ShippingAddress } from "@propperbrew/shared";
 import { useTRPC } from "@/app/providers";
+import { showFormErrors } from "@/lib/form-errors";
 
 const FIELDS = [
   { key: "name", label: "Full name", autoComplete: "name", placeholder: "Jo Bloggs", error: "Enter your name" },
@@ -39,6 +40,7 @@ export function CheckoutForm() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const result = ShippingAddress.safeParse(address);
     if (!result.success) {
       const found: Partial<Record<Key, string>> = {};
@@ -46,6 +48,7 @@ export function CheckoutForm() {
         const key = issue.path[0] as Key;
         found[key] ??= FIELDS.find((f) => f.key === key)!.error;
       }
+      showFormErrors(formEl);
       return setErrors(found);
     }
     setErrors({});

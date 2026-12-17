@@ -7,6 +7,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { ROASTER_REVIEW_MAX_BODY, RoasterReviewInput } from "@propperbrew/shared";
 import { refreshRoasterPages } from "@/app/[roaster]/actions";
 import { useSession, useTRPC } from "@/app/providers";
+import { accessToken } from "@/lib/supabase";
 
 const SCORES = [
   { key: "traceability", title: "Traceability", hint: "Direct trade transparency and farm-level data.", low: "Opaque", high: "Direct" },
@@ -33,7 +34,7 @@ export function RoasterReviewComposer({ roasterId, roasterSlug, roasterName }: {
   const save = useMutation(
     trpc.roasterReviews.upsert.mutationOptions({
       onSuccess: async () => {
-        await refreshRoasterPages(roasterSlug);
+        await refreshRoasterPages(await accessToken(), roasterSlug);
         await mine.refetch();
         router.refresh();
         setOpen(false);
@@ -50,7 +51,10 @@ export function RoasterReviewComposer({ roasterId, roasterSlug, roasterName }: {
     setScores({ traceability: mine.data.traceability, shipping: mine.data.shipping });
     setBody(mine.data.body ?? "");
     setNotes(mine.data.notes);
-  }, [open, mine.data]);
+    // Once per opening: a refetch (say, on coming back to the tab) brings a new object, and
+    // re-seeding then would wipe what they've typed since.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mine.data?.id]);
 
   if (!ready) return null;
   if (!session) {

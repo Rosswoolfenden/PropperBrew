@@ -6,6 +6,7 @@ import { refreshRoasterPages } from "@/app/[roaster]/actions";
 import { useTRPC } from "@/app/providers";
 import type { RouterOutputs } from "@/lib/trpc";
 import { RecipeForm } from "../recipe-form";
+import { accessToken } from "@/lib/supabase";
 
 type Roaster = RouterOutputs["business"]["me"]["roasters"][number];
 /** The roaster's own recommended recipes ("Roaster's pick"): list, remove, and add. */
@@ -13,7 +14,7 @@ export function Recommendations({ roaster }: { roaster: Roaster }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const refresh = async (beanSlug: string) => {
-    await refreshRoasterPages(roaster.slug, beanSlug);
+    await refreshRoasterPages(await accessToken(), roaster.slug, beanSlug);
     await queryClient.invalidateQueries({ queryKey: trpc.business.pathKey() });
   };
   const remove = useMutation(trpc.business.deleteRecommendation.mutationOptions());

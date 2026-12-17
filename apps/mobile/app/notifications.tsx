@@ -6,7 +6,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSession } from "@/session";
 import { fonts, themed, useColors } from "@/theme";
 import { useTRPC } from "@/trpc";
-import { Body, Button, GUTTER, Loading } from "@/ui";
+import { Body, Button, GUTTER, LoadError, Loading } from "@/ui";
 
 const ICON = { new_coffee: "local-cafe", peak: "hourglass-bottom", order_shipped: "local-shipping" } as const;
 const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -22,6 +22,7 @@ export default function NotificationsScreen() {
   const markRead = useMutation(trpc.notifications.markRead.mutationOptions({ onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.notifications.pathKey() }) }));
 
   if (!ready || (session && list.isPending)) return <Loading />;
+  if (session && list.error) return <LoadError what="your notifications" onRetry={() => list.refetch()} />;
   if (!session || !list.data) {
     return (
       <View style={styles.message}>

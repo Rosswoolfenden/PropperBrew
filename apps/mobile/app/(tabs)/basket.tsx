@@ -51,6 +51,11 @@ export default function BasketScreen() {
         <Headline size="display">Your Selection</Headline>
         <Eyebrow>Coffees from independent roasters, in one checkout</Eyebrow>
       </View>
+      {setQuantity.error && (
+        <Text role="alert" style={styles.error}>
+          We couldn&apos;t update your basket. Check your connection and try again.
+        </Text>
+      )}
       {b.groups.length === 0 ? (
         <View style={{ gap: 16 }}>
           <Body italic muted>
@@ -124,7 +129,7 @@ function BasketItem({ item, busy, onQuantity }: { item: Item; busy: boolean; onQ
       )}
       <View style={styles.itemActions}>
         <View role="group" aria-label={`Quantity of ${item.bean.name}`} style={styles.stepper}>
-          <Pressable role="button" aria-label="Fewer" disabled={busy || item.quantity <= 1} onPress={() => onQuantity(item.quantity - 1)} style={styles.step}>
+          <Pressable role="button" aria-label="Fewer" disabled={busy || item.quantity <= 1} onPress={() => onQuantity(item.quantity - 1)} style={styles.step} hitSlop={6}>
             <MaterialIcons name="remove" size={18} color={colors.primary} style={{ opacity: item.quantity <= 1 ? 0.3 : 1 }} />
           </Pressable>
           <Text style={styles.quantity}>{String(item.quantity).padStart(2, "0")}</Text>
@@ -134,6 +139,7 @@ function BasketItem({ item, busy, onQuantity }: { item: Item; busy: boolean; onQ
             disabled={busy || !item.available || item.quantity >= MAX_ORDER_QUANTITY}
             onPress={() => onQuantity(item.quantity + 1)}
             style={styles.step}
+            hitSlop={6}
           >
             <MaterialIcons name="add" size={18} color={colors.primary} />
           </Pressable>
@@ -158,6 +164,7 @@ function Line({ label, value, total }: { label: string; value: string; total?: b
 
 const useStyles = themed((c) =>
   StyleSheet.create({
+    error: { fontFamily: fonts.label, fontSize: 14, color: c.error },
     container: { padding: GUTTER, paddingBottom: 64, gap: 48 },
     message: { padding: GUTTER, gap: 24 },
     itemHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

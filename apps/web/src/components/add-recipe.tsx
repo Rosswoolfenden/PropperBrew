@@ -7,6 +7,7 @@ import { useState } from "react";
 import { refreshCoffeePage } from "@/app/[roaster]/[bean]/actions";
 import { useSession, useTRPC } from "@/app/providers";
 import { RecipeForm } from "./recipe-form";
+import { accessToken } from "@/lib/supabase";
 
 /** Share how you brew this coffee: it joins the community recipes on its brewing guide. */
 export function AddRecipe({ coffeeBeanId, name, roasterSlug, beanSlug }: { coffeeBeanId: string; name: string; roasterSlug: string; beanSlug: string }) {
@@ -43,7 +44,7 @@ export function AddRecipe({ coffeeBeanId, name, roasterSlug, beanSlug }: { coffe
         successText="Shared. It's in the community recipes below."
         onSubmit={async (input) => {
           await create.mutateAsync(input);
-          await refreshCoffeePage(roasterSlug, beanSlug);
+          await refreshCoffeePage(await accessToken(), roasterSlug, beanSlug);
           router.refresh();
         }}
       />

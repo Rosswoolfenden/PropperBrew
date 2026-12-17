@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { BREW_METHOD_LABELS, BREW_METHODS, BrewLogInput, brewRatio, formatDuration, parseDuration, type BrewMethod } from "@propperbrew/shared";
+import { showFormErrors } from "@/lib/form-errors";
 
 export type BrewStart = {
   brewMethod: BrewMethod;
@@ -62,6 +63,7 @@ export function BrewForm({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const found: Record<string, string> = {};
     if (!f.dose.trim()) found.coffeeDoseG = "Enter the coffee dose";
     if (!f.water.trim()) found.waterWeightG = "Enter the water";
@@ -83,6 +85,7 @@ export function BrewForm({
     if (!result.success) for (const issue of result.error.issues) found[String(issue.path[0])] ??= MESSAGES[String(issue.path[0])] ?? "Check this value";
     setErrors(found);
     if (result.success && Object.keys(found).length === 0) onSubmit(input);
+    else showFormErrors(formEl);
   };
   const err = (key: string) => errors[key] && <span className="field-error">{errors[key]}</span>;
 

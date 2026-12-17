@@ -35,7 +35,7 @@ export default function NewBrewScreen() {
   const from = p.again ? "Starting from that brew." : fallback.data?.from === "recipe" ? "Starting from the recipe." : fallback.data?.from === "last" ? "Starting from your last brew of this coffee." : null;
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Headline size="display">Log a brew</Headline>
       {p.beanName && (
         <Body italic muted style={{ fontSize: 20 }}>

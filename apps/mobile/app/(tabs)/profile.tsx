@@ -8,7 +8,7 @@ import { PhotoField } from "@/photo";
 import { useSession } from "@/session";
 import { useTRPC, type RouterOutputs } from "@/trpc";
 import { fonts, useColors } from "@/theme";
-import { Body, Button, Eyebrow, Field, FilterChip, GUTTER, Loading } from "@/ui";
+import { Body, Button, Eyebrow, Field, FilterChip, GUTTER, LoadError, Loading } from "@/ui";
 
 const MESSAGES: Record<string, string> = {
   displayName: "Keep your name under 60 characters",
@@ -24,6 +24,7 @@ export default function MyProfileScreen() {
   const [editing, setEditing] = useState(false);
 
   if (!ready || (session && me.isPending)) return <Loading />;
+  if (session && me.error) return <LoadError what="your profile" onRetry={() => me.refetch()} />;
   if (!session || !me.data) {
     return (
       <View style={styles.signedOut}>

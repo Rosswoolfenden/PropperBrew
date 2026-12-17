@@ -93,7 +93,7 @@ export function BrewForm({
         {/* Wrapped, not scrolled, so the chosen method is always in view. */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {BREW_METHODS.map((m) => (
-            <FilterChip key={m} label={BREW_METHOD_LABELS[m]} selected={method === m} onPress={() => setMethod(m)} />
+            <FilterChip key={m} radio label={BREW_METHOD_LABELS[m]} selected={method === m} onPress={() => setMethod(m)} />
           ))}
         </View>
       </View>

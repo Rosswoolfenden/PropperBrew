@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import { deliveryNote, formatGbp, intervalLabel, MAX_ORDER_QUANTITY, ShippingAddress, shippingFor, SUBSCRIPTION_INTERVALS, type SubscriptionInterval } from "@propperbrew/shared";
 import { useTRPC } from "@/app/providers";
+import { showFormErrors } from "@/lib/form-errors";
 
 const FIELDS = [
   { key: "name", label: "Full name", autoComplete: "name", error: "Enter your name" },
@@ -28,6 +29,16 @@ export function SubscribeForm({ roasterSlug, beanSlug }: { roasterSlug: string; 
   const start = useMutation(trpc.subscriptions.start.mutationOptions({ onSuccess: ({ url }) => window.location.assign(url) }));
 
   if (bean.isPending) return <p className="muted">Loading…</p>;
+  if (bean.error && bean.error.data?.code !== "NOT_FOUND") {
+    return (
+      <p className="alert alert-error" role="alert">
+        We couldn&apos;t load this coffee.{" "}
+        <button type="button" className="text-button" onClick={() => bean.refetch()}>
+          Try again
+        </button>
+      </p>
+    );
+  }
   if (!bean.data) return <p className="note">That coffee isn&apos;t here.</p>;
   const b = bean.data;
   if (!b.inAppCheckout || b.variants.length === 0) {
@@ -43,10 +54,12 @@ export function SubscribeForm({ roasterSlug, beanSlug }: { roasterSlug: string; 
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const result = ShippingAddress.safeParse(address);
     if (!result.success) {
       const found: Partial<Record<Key, string>> = {};
       for (const issue of result.error.issues) found[issue.path[0] as Key] ??= FIELDS.find((f) => f.key === issue.path[0])!.error;
+      showFormErrors(formEl);
       return setErrors(found);
     }
     setErrors({});

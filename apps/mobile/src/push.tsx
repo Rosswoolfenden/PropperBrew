@@ -13,6 +13,8 @@ import { useTRPC } from "./trpc";
  */
 const canPush = Platform.OS !== "web" && !isRunningInExpoGo();
 const loadNotifications = () => import("expo-notifications");
+/** The notification whose screen was last opened from a tap. */
+let lastOpened: string | null = null;
 
 /**
  * Signed in on a phone: ask to send notifications and register this phone's push token with the
@@ -32,6 +34,10 @@ export function PushRegistration() {
     (async () => {
       try {
         const Notifications = await loadNotifications();
+        // Android 13+ only shows the permission prompt (and hands out a token) once a channel exists.
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("default", { name: "Notifications", importance: Notifications.AndroidImportance.DEFAULT });
+        }
         const { status } = await Notifications.requestPermissionsAsync();
         if (status !== "granted" || cancelled) return;
         const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
@@ -55,11 +61,19 @@ export function PushRegistration() {
         Notifications.setNotificationHandler({
           handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
         });
-        const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const open = (response: { notification: { request: { identifier: string; content: { data?: Record<string, unknown> } } } }) => {
+          // Each tap opens its screen once (the last one is also there when the app next starts).
+          if (response.notification.request.identifier === lastOpened) return;
+          lastOpened = response.notification.request.identifier;
           const path = response.notification.request.content.data?.path;
           if (typeof path === "string" && path.startsWith("/")) router.push(path as never);
-        });
+        };
+        const sub = Notifications.addNotificationResponseReceivedListener(open);
         remove = () => sub.remove();
+        // Tapped while the app wasn't running: that tap started it, before this listener existed.
+        return Notifications.getLastNotificationResponseAsync().then((response) => {
+          if (response) open(response);
+        });
       })
       .catch((err) => console.warn("Notifications unavailable:", err));
     return () => remove?.();

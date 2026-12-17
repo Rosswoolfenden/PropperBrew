@@ -17,7 +17,9 @@ const ERRORS: Record<string, (shop?: string) => string> = {
 
 export default async function BusinessPage({ searchParams }: { searchParams: Promise<{ error?: string; shop?: string }> }) {
   const { error, shop } = await searchParams;
-  const problem = error ? (ERRORS[error]?.(shop) ?? "Something went wrong signing in. Please try again.") : null;
+  // Own keys only: `?error=constructor` would otherwise find Object's constructor.
+  const known = error && Object.hasOwn(ERRORS, error) ? ERRORS[error] : undefined;
+  const problem = error ? (known?.(shop) ?? "Something went wrong signing in. Please try again.") : null;
 
   return (
     <>

@@ -51,11 +51,10 @@ export default function SignInScreen() {
   // there isn't one) arrives in this page's address. On a phone the browser sheet hands it over
   // instead, but the link can open this screen as well: once signed in, it just carries on.
   useEffect(() => {
-    if (!via) return;
-    if (Platform.OS !== "web") {
-      if (session) router.replace("/");
-      return;
-    }
+    if (via && session && Platform.OS !== "web") router.replace("/");
+  }, [via, session]);
+  useEffect(() => {
+    if (!via || Platform.OS !== "web") return;
     finishSocialSignIn(window.location.href, via).then((problem) => {
       if (!problem) return router.replace("/");
       setMessage({ tone: "error", text: problem });

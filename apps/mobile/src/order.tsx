@@ -155,6 +155,8 @@ function StepButton({
       aria-label={label}
       disabled={disabled}
       onPress={onPress}
+      // 40pt to look at, 44pt+ to tap.
+      hitSlop={4}
       style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.3 : 1 }}
     >
       <MaterialIcons name={icon} size={20} color={colors.primary} />

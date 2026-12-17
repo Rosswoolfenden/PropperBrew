@@ -7,6 +7,7 @@ import { useId, useState, type FormEvent } from "react";
 import { BREW_METHOD_LABELS, BREW_METHODS, UserProfileInput, type BrewMethod } from "@propperbrew/shared";
 import { useSession, useTRPC } from "@/app/providers";
 import { PhotoPicker } from "./photo-picker";
+import { showFormErrors } from "@/lib/form-errors";
 
 const MESSAGES: Record<string, string> = {
   displayName: "Keep your name under 60 characters.",
@@ -86,10 +87,12 @@ function EditForm({ profile, onDone }: { profile: Profile; onDone: () => void })
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
     const result = UserProfileInput.safeParse({ ...form, defaultBrewMethod: form.defaultBrewMethod || null });
     if (!result.success) {
       const found: Record<string, string> = {};
       for (const issue of result.error.issues) found[String(issue.path[0])] ??= MESSAGES[String(issue.path[0])] ?? issue.message;
+      showFormErrors(formEl);
       return setErrors(found);
     }
     setErrors({});

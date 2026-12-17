@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatGbp, radius, ShippingAddress } from "@propperbrew/shared";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -22,6 +22,7 @@ export default function CheckoutScreen() {
   const trpc = useTRPC();
   const styles = useStyles();
   const colors = useColors();
+  const queryClient = useQueryClient();
   const basket = useQuery(trpc.basket.get.queryOptions());
   const [address, setAddress] = useState<Record<Key, string>>({ name: "", line1: "", line2: "", city: "", postcode: "" });
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
@@ -30,6 +31,8 @@ export default function CheckoutScreen() {
       onSuccess: async ({ url, checkoutId }) => {
         // Resolves when they close the browser (straight away on the web, where it opens a tab).
         await WebBrowser.openBrowserAsync(url);
+        // Paid or not, the basket may have changed (the server empties it once Stripe confirms).
+        queryClient.invalidateQueries({ queryKey: trpc.basket.pathKey() });
         router.replace({ pathname: "/order/[id]", params: { id: checkoutId } });
       },
     }),
@@ -54,7 +57,7 @@ export default function CheckoutScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ gap: 20 }}>
         <Step title="Delivery Address" step="01" />
         {FIELDS.map((f) => (

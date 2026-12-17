@@ -32,9 +32,10 @@ export default function SubscribeScreen() {
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const start = useMutation(
     trpc.subscriptions.start.mutationOptions({
-      onSuccess: async ({ url }) => {
+      onSuccess: async ({ url, subscriptionId }) => {
         await WebBrowser.openBrowserAsync(url);
-        router.replace("/subscriptions");
+        // The subscriptions screen watches for this one while Stripe confirms it.
+        router.replace({ pathname: "/subscriptions", params: { started: subscriptionId } });
       },
     }),
   );
@@ -60,7 +61,7 @@ export default function SubscribeScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ gap: 8 }}>
         <Eyebrow>Subscribe</Eyebrow>
         <Headline size="display">{b.name}</Headline>
@@ -71,7 +72,7 @@ export default function SubscribeScreen() {
         <Eyebrow>Bags each time</Eyebrow>
         <View style={styles.chips}>
           {[1, 2, 3, 4].filter((n) => n <= MAX_ORDER_QUANTITY).map((n) => (
-            <FilterChip key={n} label={String(n)} selected={quantity === n} onPress={() => setQuantity(n)} />
+            <FilterChip key={n} radio label={String(n)} selected={quantity === n} onPress={() => setQuantity(n)} />
           ))}
         </View>
       </View>
@@ -79,7 +80,7 @@ export default function SubscribeScreen() {
         <Eyebrow>How often</Eyebrow>
         <View style={styles.chips}>
           {SUBSCRIPTION_INTERVALS.map((w) => (
-            <FilterChip key={w} label={intervalLabel(w)} selected={weeks === w} onPress={() => setWeeks(w)} />
+            <FilterChip key={w} radio label={intervalLabel(w)} selected={weeks === w} onPress={() => setWeeks(w)} />
           ))}
         </View>
       </View>

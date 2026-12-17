@@ -8,6 +8,7 @@ import { CreateReviewInput, SENSORY, SENSORY_DIMENSIONS, sensoryLevel, type Flav
 import { refreshCoffeePage } from "@/app/[roaster]/[bean]/actions";
 import { useSession, useTRPC } from "@/app/providers";
 import { PhotoPicker } from "./photo-picker";
+import { accessToken } from "@/lib/supabase";
 
 const MAX_NOTES = 12;
 
@@ -47,12 +48,15 @@ export function ReviewComposer({
     setNotes(mine.data.tastingNotes);
     setBody(mine.data.body ?? "");
     setPhotoUrl(mine.data.photoUrl);
-  }, [open, mine.data]);
+    // Once per opening: a refetch (say, on coming back to the tab) brings a new object, and
+    // re-seeding then would wipe what they've typed since.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mine.data?.id]);
 
   const save = useMutation(
     trpc.reviews.upsert.mutationOptions({
       onSuccess: async () => {
-        await refreshCoffeePage(roasterSlug, beanSlug);
+        await refreshCoffeePage(await accessToken(), roasterSlug, beanSlug);
         queryClient.invalidateQueries({ queryKey: trpc.reviews.pathKey() });
         router.refresh();
         setOpen(false);

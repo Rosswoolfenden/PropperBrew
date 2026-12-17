@@ -9,6 +9,9 @@ import { fonts, themed, useColors } from "@/theme";
 import { useTRPC } from "@/trpc";
 import { Body, Button, Field, GUTTER, Headline, Loading } from "@/ui";
 
+/** How long sign-out waits to stop this phone getting the account's notifications. */
+const FORGET_PUSH_TOKEN_MS = 3000;
+
 type Note = { tone: "error" | "info"; text: string } | null;
 
 /** Change email or password, sign out, or delete the account (which the app stores require). */
@@ -27,7 +30,7 @@ export default function AccountScreen() {
   }
   const email = session.user.email ?? "";
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <ChangeEmail email={email} />
       <ChangePassword email={email} />
       <Section title="Sign out">
@@ -43,12 +46,16 @@ export default function AccountScreen() {
 function SignOutButton() {
   const trpc = useTRPC();
   const forget = useMutation(trpc.me.update.mutationOptions());
+  const [busy, setBusy] = useState(false);
   return (
     <Button
-      label="Sign out"
+      label={busy ? "Signing out…" : "Sign out"}
       variant="secondary"
+      disabled={busy}
       onPress={async () => {
-        await forget.mutateAsync({ expoPushToken: null }).catch(() => undefined);
+        setBusy(true);
+        // Signing out mustn't wait on a slow connection: give forgetting the push token a few seconds.
+        await Promise.race([forget.mutateAsync({ expoPushToken: null }).catch(() => undefined), new Promise((done) => setTimeout(done, FORGET_PUSH_TOKEN_MS))]);
         await signOut();
         router.dismissTo("/");
       }}

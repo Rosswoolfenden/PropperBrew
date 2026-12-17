@@ -43,25 +43,33 @@ export function SocialSignIn({ onSignedIn, onError }: { onSignedIn: () => void; 
   const start = async (p: (typeof PROVIDERS)[number]) => {
     onError(null);
     setBusy(p.id);
-    const redirectTo =
-      Platform.OS === "web" ? `${window.location.origin}/sign-in?via=${p.id}` : Linking.createURL("sign-in", { queryParams: { via: p.id } });
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: p.provider as Provider,
-      options: { redirectTo, skipBrowserRedirect: Platform.OS !== "web" },
-    });
-    if (error || !data.url) {
-      setBusy(null);
-      return onError(`We couldn't start signing in with ${p.label}. Try again, or use your email.`);
+    let leaving = false;
+    try {
+      const redirectTo =
+        Platform.OS === "web" ? `${window.location.origin}/sign-in?via=${p.id}` : Linking.createURL("sign-in", { queryParams: { via: p.id } });
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: p.provider as Provider,
+        options: { redirectTo, skipBrowserRedirect: Platform.OS !== "web" },
+      });
+      if (error || !data.url) return onError(`We couldn't start signing in with ${p.label}. Try again, or use your email.`);
+      // On the web the page is already on its way: keep the buttons busy.
+      if (Platform.OS === "web") {
+        leaving = true;
+        return;
+      }
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      // Closed without finishing: nothing to say.
+      if (result.type !== "success") return;
+      const problem = await finishSocialSignIn(result.url, p.id);
+      if (problem) onError(problem);
+      else onSignedIn();
+    } catch (err) {
+      console.warn(`Signing in with ${p.label} failed:`, err);
+      onError(`We couldn't sign you in with ${p.label}. Try again, or use your email.`);
+    } finally {
+      // Whatever happened, the buttons work again (unless the page is leaving for the provider).
+      if (!leaving) setBusy(null);
     }
-    // On the web the page is already on its way.
-    if (Platform.OS === "web") return;
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    setBusy(null);
-    // Closed without finishing: nothing to say.
-    if (result.type !== "success") return;
-    const problem = await finishSocialSignIn(result.url, p.id);
-    if (problem) onError(problem);
-    else onSignedIn();
   };
 
   return (

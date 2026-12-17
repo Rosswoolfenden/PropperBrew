@@ -22,7 +22,7 @@ export default function BrewScreen() {
   const b = brew.data;
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Headline size="display">Your brew</Headline>
       <Body italic muted>
         {when.format(b.brewedAt)}

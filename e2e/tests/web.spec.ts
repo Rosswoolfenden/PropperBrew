@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiUrl, rgb, seed } from "../fixtures";
+import { accounts, apiUrl, rgb, seed } from "../fixtures";
 
 const beanPath = (slug: string) => `/${seed.roaster.slug}/${slug}`;
 const css = (page: Page, selector: string, prop: string) =>
@@ -284,5 +284,60 @@ test.describe("bean page", () => {
     await page.goto(beanPath(seed.inStock.slug));
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expectNoHorizontalScroll(page);
+  });
+});
+
+test.describe("signing in and out", () => {
+  async function signInWithForm(page: Page, account: { email: string; password: string }) {
+    const form = page.locator("form").filter({ has: page.getByLabel("Password", { exact: true }) });
+    await form.getByLabel("Email address", { exact: true }).fill(account.email);
+    await form.getByLabel("Password", { exact: true }).fill(account.password);
+    await form.getByRole("button", { name: "Sign in", exact: true }).click();
+  }
+
+  test("someone else signing in on the same tab never sees the last person's account", async ({ page }) => {
+    const banner = page.getByRole("banner");
+    await page.goto("/sign-in");
+    await signInWithForm(page, accounts.alice);
+    await expect(banner.locator('a[href="/u/alice"]')).toBeVisible();
+
+    // All in the one page, without reloading, as on a shared computer: reloading would empty the cache anyway.
+    await banner.getByRole("button", { name: "Sign out" }).click();
+    // Ben's account takes a while to arrive: until it does, nothing of Alice's may show.
+    await page.route("**/trpc/**me.get**", async (route) => {
+      await new Promise((done) => setTimeout(done, 2500));
+      await route.continue();
+    });
+    await banner.getByRole("link", { name: "Sign in" }).click();
+    await signInWithForm(page, accounts.ben);
+    await expect(banner.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(banner.locator('a[href="/u/alice"]')).toHaveCount(0);
+    await expect(banner.locator('a[href="/u/ben"]')).toBeVisible();
+    await expect(banner.locator('a[href="/u/alice"]')).toHaveCount(0);
+  });
+
+  test("an unknown sign-in error says something went wrong, whatever it's called", async ({ page }) => {
+    // Named like something every object has: it used to break the page.
+    await page.goto("/business?error=constructor");
+    await expect(page.getByText("Something went wrong signing in. Please try again.")).toBeVisible();
+  });
+});
+
+test.describe("your grinder", () => {
+  test("can be cleared, even when your profile names one", async ({ page }) => {
+    // Alice's profile says Comandante C40, which the picker starts from.
+    await page.goto("/sign-in?next=" + encodeURIComponent(beanPath(seed.inStock.slug)));
+    const form = page.locator("form").filter({ has: page.getByLabel("Password", { exact: true }) });
+    await form.getByLabel("Email address", { exact: true }).fill(accounts.alice.email);
+    await form.getByLabel("Password", { exact: true }).fill(accounts.alice.password);
+    await form.getByRole("button", { name: "Sign in", exact: true }).click();
+    const picker = page.getByLabel("Your grinder");
+    await expect(picker).toHaveValue("comandante-c40");
+
+    await picker.selectOption({ label: "Choose your grinder" });
+    await expect(picker).toHaveValue("");
+    await page.reload();
+    await expect(page.getByRole("banner").getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(picker).toHaveValue("");
   });
 });

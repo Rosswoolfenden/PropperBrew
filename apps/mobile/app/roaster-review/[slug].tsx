@@ -72,7 +72,7 @@ export default function RoasterReviewScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.head}>
         {r.logoUrl ? (
           <View style={styles.logoCard}>
