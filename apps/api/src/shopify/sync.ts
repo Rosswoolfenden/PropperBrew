@@ -4,6 +4,7 @@ import { coffeeBeans, roasterFollows, roasters, shopifyProducts, shopifyVariants
 import { slugify, type ExtractedBeanSpecs } from "@propperbrew/shared";
 import { env } from "../env";
 import { db } from "../lib/db";
+import { pauseUndeliverableSubscriptions } from "../payments/deliverable";
 import { notify } from "../lib/notify";
 import { extractBeanSpecs } from "../enrichment/claude";
 import { adminForRoaster } from "./admin";
@@ -89,6 +90,8 @@ async function resolveBean(
 
   if (existing?.coffeeBeanId && existing.coffeeBeanId !== beanId) {
     await db.update(coffeeBeans).set({ isArchived: true }).where(eq(coffeeBeans.id, existing.coffeeBeanId));
+    // Subscribers to the old lot stop being charged for it.
+    await pauseUndeliverableSubscriptions(db, { beanIds: [existing.coffeeBeanId] });
   }
   return beanId;
 }
@@ -147,6 +150,8 @@ export async function syncProduct(roaster: Roaster, product: NormalizedProduct):
 
   if (beanId) {
     await db.update(coffeeBeans).set({ isArchived: !active }).where(eq(coffeeBeans.id, beanId));
+    // Drafted or archived on Shopify: subscribers stop being charged for it.
+    if (!active) await pauseUndeliverableSubscriptions(db, { beanIds: [beanId] });
   }
 
   for (const v of product.variants) {
@@ -196,6 +201,7 @@ export async function archiveProduct(roasterId: string, shopifyProductId: string
   await db.update(shopifyVariants).set({ inStock: false }).where(eq(shopifyVariants.shopifyProductRowId, product.id));
   if (product.coffeeBeanId) {
     await db.update(coffeeBeans).set({ isArchived: true }).where(eq(coffeeBeans.id, product.coffeeBeanId));
+    await pauseUndeliverableSubscriptions(db, { beanIds: [product.coffeeBeanId] });
   }
 }
 

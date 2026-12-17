@@ -71,7 +71,9 @@ export function SubscriptionsView() {
                 {s.quantity} × {s.title.split(" · ")[1]} from {s.roaster.name} · {intervalLabel(s.intervalWeeks).toLowerCase()} · {formatGbp(s.pricePence)} each time
               </p>
               {s.status === "active" && s.nextDeliveryAt && <p>Next one is paid for and sent on {date.format(s.nextDeliveryAt)}.</p>}
-              {s.status === "paused" && <p>Paused: nothing is sent or charged until you resume.</p>}
+              {s.status === "paused" && (
+                <p>{s.pausedReason ? `Paused: ${s.pausedReason} Nothing is sent or charged until it's back.` : "Paused: nothing is sent or charged until you resume."}</p>
+              )}
               {s.status !== "cancelled" && (
                 <div className="shelf-actions">
                   {s.status === "active" ? (

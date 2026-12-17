@@ -498,6 +498,8 @@ export const subscriptions = pgTable(
     stripeCustomerId: text("stripe_customer_id"),
     /** When the next delivery is paid for (Stripe's current period end). */
     nextDeliveryAt: timestamp("next_delivery_at", { withTimezone: true }),
+    /** Paused by us, not them: why (the coffee was withdrawn, the roaster stopped selling here). */
+    pausedReason: text("paused_reason"),
     ...timestamps,
   },
   (t) => [index("subscriptions_user_idx").on(t.userId), index("subscriptions_roaster_idx").on(t.roasterId, t.status)],

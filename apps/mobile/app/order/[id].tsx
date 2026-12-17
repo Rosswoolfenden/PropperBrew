@@ -44,8 +44,11 @@ export default function OrderScreen() {
     );
   }
   const o = order.data;
-  const head =
-    o.status === "paid"
+  // A subscription delivery that couldn't be sent was refunded straight away.
+  const refunded = o.status === "paid" && o.orders.length > 0 && o.orders.every((r) => r.status === "refunded");
+  const head = refunded
+    ? { icon: "undo" as const, title: "This delivery was refunded.", body: "It couldn't be sent, so the money went straight back to your card." }
+    : o.status === "paid"
       ? { icon: "check" as const, title: "Your brew is on its way.", body: "Thank you. Your order has gone to the roaster, who'll post it to you." }
       : o.status === "open"
         ? { icon: "hourglass-empty" as const, title: "Waiting for your payment", body: "If you closed the payment page, your basket is just as you left it." }

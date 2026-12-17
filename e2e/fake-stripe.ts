@@ -53,6 +53,7 @@ const paymentIntents = new Map<string, { id: string; object: "payment_intent"; l
 const transfers: Record<string, unknown>[] = [];
 const subscriptions = new Map<string, Subscription>();
 const invoices: Record<string, unknown>[] = [];
+const refunds: { id: string; charge: string; idempotencyKey: string; [k: string]: unknown }[] = [];
 const WEEK = 7 * 86_400;
 
 /** Bill one period of a subscription: a paid invoice, sent to the API like Stripe does. */
@@ -161,7 +162,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (path === "/health") return json(res, 200, { ok: true });
 
   if (path === "/__state") {
-    return json(res, 200, { sessions: [...sessions.values()], transfers, accounts: [...accounts.values()], subscriptions: [...subscriptions.values()], invoices });
+    return json(res, 200, { sessions: [...sessions.values()], transfers, accounts: [...accounts.values()], subscriptions: [...subscriptions.values()], invoices, refunds });
   }
   if (req.method === "POST" && path === "/__webhooks") {
     webhooksOn = (await readBody(req)) !== "off";
@@ -177,6 +178,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       await billSubscription(sub, "subscription_cycle");
     }
     return json(res, 200, sub);
+  }
+  // Stripe sending an invoice's webhook again (it retries until it's acknowledged).
+  const resend = path.match(/^\/__invoices\/(in_\w+)\/resend$/);
+  if (req.method === "POST" && resend) {
+    const invoice = invoices.find((i) => i.id === resend[1]);
+    if (!invoice) return json(res, 404, {});
+    await sendWebhook("invoice.paid", invoice);
+    return json(res, 200, invoice);
   }
   const expire = path.match(/^\/__expire\/(cs_\w+)$/);
   if (req.method === "POST" && expire) {
@@ -327,6 +336,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const pi = paymentIntents.get(invoicePayments.get(invoiceId) ?? "");
     const data = pi ? [{ id: id("inpay"), object: "invoice_payment", invoice: invoiceId, status: "paid", payment: { type: "payment_intent", payment_intent: pi } }] : [];
     return reply(200, { object: "list", data, has_more: false, url: "/v1/invoice_payments" });
+  }
+  if (req.method === "POST" && path === "/v1/refunds") {
+    // The same idempotency key gets the same refund, as on Stripe.
+    const key = String(req.headers["idempotency-key"] ?? "");
+    const earlier = refunds.find((r) => key && r.idempotencyKey === key);
+    if (earlier) return reply(200, earlier);
+    const refund = { id: id("re"), object: "refund", charge: body.charge, status: "succeeded", metadata: body.metadata ?? {}, idempotencyKey: key };
+    refunds.push(refund);
+    return reply(200, refund);
   }
   if (req.method === "POST" && path === "/v1/transfers") {
     // The platform's own balance is empty here (as it is while card payments are pending), so a

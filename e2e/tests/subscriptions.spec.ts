@@ -1,6 +1,7 @@
 /** Coffee subscriptions on the website: subscribing, each delivery becoming an order, and managing it. */
+import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accessToken, accounts, apiUrl, createUser, deleteTestUsers, ports, seed, sql } from "../fixtures";
+import { accessToken, accounts, apiEnv, apiUrl, createUser, deleteTestUsers, ports, seed, sql } from "../fixtures";
 
 const fakeStripe = `http://localhost:${ports.fakeStripe}`;
 const main = (page: Page) => page.getByRole("main");
@@ -91,6 +92,112 @@ test("subscribe to a coffee; each delivery is an order; pause, resume and cancel
     (s) => s.metadata.subscriptionId === subscriptionId,
   );
   expect(stripeSub?.status).toBe("canceled");
+});
+
+test.describe("when the coffee can't be sent", () => {
+  const card = (page: Page) => main(page).getByRole("listitem", { name: "Kochere Natural · 250g / Wholebean" });
+  const stripeState = async (request: APIRequestContext) => (await request.get(`${fakeStripe}/__state`)).json();
+  const subStatus = (id: string) => sql(`select status || '|' || coalesce(paused_reason, '') from subscriptions where id = '${id}'`);
+  const lastOrder = (id: string) =>
+    sql(`select o.status from orders o join checkouts c on c.id = o.checkout_id where c.subscription_id = '${id}' order by c.created_at desc limit 1`);
+  const notices = () => sql(`select string_agg(title, ' / ' order by created_at) from notifications where user_id = '${seed.alice.id}' and kind = 'subscription'`);
+
+  /** Alice subscribes to Kochere (2 bags every 4 weeks); the first delivery goes out. */
+  async function subscribe(page: Page) {
+    await signIn(page, accounts.alice);
+    await expect(page).toHaveURL("/");
+    await page.goto(kochereSubscribe);
+    const form = main(page).getByRole("form", { name: "Subscribe" });
+    await form.getByLabel("Full name").fill("Alice Smith");
+    await form.getByLabel("Street address").fill("1 Mare Street");
+    await form.getByLabel("Town or city").fill("London");
+    await form.getByLabel("Postcode").fill("e8 1aa");
+    await form.getByRole("button", { name: /^Subscribe · / }).click();
+    await page.getByRole("button", { name: /^Pay / }).click();
+    await expect(page).toHaveURL(/\/subscriptions\?started=[0-9a-f-]{36}$/);
+    const id = page.url().split("started=")[1]!;
+    await expect.poll(() => lastOrder(id)).toBe("pushed_to_shopify");
+    return id;
+  }
+
+  /** A product webhook from (fake) Shopify, signed like the real thing. */
+  async function productWebhook(request: APIRequestContext, topic: string, product: object) {
+    const body = JSON.stringify(product);
+    const res = await request.post(`${apiUrl}/webhooks/shopify/products`, {
+      headers: {
+        "content-type": "application/json",
+        "x-shopify-hmac-sha256": createHmac("sha256", apiEnv.SHOPIFY_API_SECRET).update(body, "utf8").digest("base64"),
+        "x-shopify-topic": topic,
+        "x-shopify-shop-domain": "hackney-heights.myshopify.com",
+        "x-shopify-event-id": `evt-${Date.now()}-${Math.random()}`,
+      },
+      data: body,
+    });
+    expect(res.status()).toBe(200);
+  }
+
+  test.beforeEach(() => sql(`delete from notifications where user_id = '${seed.alice.id}'`));
+  // Kochere back on sale, as seeded.
+  test.afterEach(() =>
+    sql(`update coffee_beans set is_archived = false where id = '${seed.kochere.id}';
+         update shopify_products set deleted_at = null where shopify_product_id = '1101';
+         update shopify_variants set in_stock = true where shopify_variant_id = '3001';
+         delete from notifications where user_id = '${seed.alice.id}';`),
+  );
+
+  test("withdrawn on Shopify: the subscription is paused before anyone's charged, and can't be resumed", async ({ page, request }) => {
+    const id = await subscribe(page);
+    await productWebhook(request, "products/delete", { id: 1101 });
+    await expect.poll(() => subStatus(id)).toBe("paused|Kochere Natural isn't available any more.");
+    expect(notices()).toBe("Your subscription is paused");
+
+    await page.goto("/subscriptions");
+    await expect(card(page)).toContainText("Paused: Kochere Natural isn't available any more. Nothing is sent or charged until it's back.");
+    await card(page).getByRole("button", { name: "Resume" }).click();
+    await expect(main(page).getByRole("alert")).toHaveText("Kochere Natural isn't available any more. You can resume once it's back.");
+    expect(subStatus(id)).toBe("paused|Kochere Natural isn't available any more.");
+
+    // Paused in Stripe too: the next period bills nothing.
+    await renew(request, id);
+    await page.waitForTimeout(500);
+    expect(deliveries(id)).toBe(1);
+  });
+
+  test("withdrawn without us hearing: that payment is refunded (once) and the subscription paused", async ({ page, request }) => {
+    const id = await subscribe(page);
+    sql(`update coffee_beans set is_archived = true where id = '${seed.kochere.id}'`);
+    await renew(request, id);
+    await expect.poll(() => lastOrder(id)).toBe("refunded");
+    await expect.poll(() => subStatus(id)).toBe("paused|Kochere Natural isn't available any more.");
+
+    const state = await stripeState(request);
+    const invoice = state.invoices.at(-1) as { id: string };
+    expect((state.refunds as { metadata: { invoice: string } }[]).filter((r) => r.metadata.invoice === invoice.id)).toHaveLength(1);
+    // Stripe sending it again changes nothing: no second refund, no second order.
+    await request.post(`${fakeStripe}/__invoices/${invoice.id}/resend`);
+    expect(((await stripeState(request)).refunds as { metadata: { invoice: string } }[]).filter((r) => r.metadata.invoice === invoice.id)).toHaveLength(1);
+    expect(deliveries(id)).toBe(2);
+    expect(notices()).toBe("Your subscription is paused");
+
+    // The refunded delivery says so.
+    const checkoutId = sql(`select id from checkouts where subscription_id = '${id}' order by created_at desc limit 1`);
+    await page.goto(`/orders/${checkoutId}`);
+    await expect(main(page).getByRole("heading", { level: 1, name: "This delivery was refunded." })).toBeVisible();
+  });
+
+  test("sold out: that delivery is skipped and refunded, and the subscription carries on", async ({ page, request }) => {
+    const id = await subscribe(page);
+    sql(`update shopify_variants set in_stock = false where shopify_variant_id = '3001'`);
+    await renew(request, id);
+    await expect.poll(() => lastOrder(id)).toBe("refunded");
+    expect(subStatus(id)).toBe("active|");
+    expect(notices()).toBe("This delivery was skipped");
+
+    // Back in stock: the next one goes out as usual.
+    sql(`update shopify_variants set in_stock = true where shopify_variant_id = '3001'`);
+    await renew(request, id);
+    await expect.poll(() => lastOrder(id)).toBe("pushed_to_shopify");
+  });
 });
 
 test("the roaster sees subscribers in the dashboard", async ({ page, request }) => {

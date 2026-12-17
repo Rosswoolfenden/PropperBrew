@@ -254,5 +254,5 @@ export const RoasterReviewInput = z.object({
 export type RoasterReviewInput = z.input<typeof RoasterReviewInput>;
 
 /** What a notification is about (each has a screen it opens). */
-export const NOTIFICATION_KINDS = ["new_coffee", "peak", "order_shipped"] as const;
+export const NOTIFICATION_KINDS = ["new_coffee", "peak", "order_shipped", "subscription"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

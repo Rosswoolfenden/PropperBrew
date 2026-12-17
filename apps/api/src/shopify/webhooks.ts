@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { orders, roasters, shopifyProducts, shopifyVariants, webhookEvents } from "@propperbrew/db";
 import { db } from "../lib/db";
+import { pauseUndeliverableSubscriptions } from "../payments/deliverable";
 import { notify } from "../lib/notify";
 import { fromRestProduct, type RestProduct } from "./normalize";
 import { archiveProduct, syncInventoryLevel, syncProduct } from "./sync";
@@ -156,4 +157,6 @@ async function handleUninstall(shopDomain: string) {
     .where(eq(shopifyProducts.roasterId, roaster.id));
   // Roast-to-order coffees are "always available", so that goes too (a reinstall's sync puts it back).
   await db.update(shopifyVariants).set({ inStock: false, alwaysAvailable: false }).where(inArray(shopifyVariants.shopifyProductRowId, productIds));
+  // Their subscribers stop being charged until they're back.
+  await pauseUndeliverableSubscriptions(db, { roasterId: roaster.id });
 }

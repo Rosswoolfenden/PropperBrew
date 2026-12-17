@@ -42,8 +42,11 @@ export function OrderConfirmation({ checkoutId }: { checkoutId: string }) {
   if (order.error) return <p className="alert alert-error">We couldn&apos;t load your order. Refresh to try again.</p>;
   const o = order.data;
 
-  const headline =
-    o.status === "paid"
+  // A subscription delivery that couldn't be sent was refunded straight away.
+  const refunded = o.status === "paid" && o.orders.length > 0 && o.orders.every((r) => r.status === "refunded");
+  const headline = refunded
+    ? { title: "This delivery was refunded.", body: "It couldn't be sent, so the money went straight back to your card." }
+    : o.status === "paid"
       ? { title: "Your brew is on its way.", body: "Thank you. Your order has gone to the roaster, who'll post it to you." }
       : o.status === "open"
         ? { title: "Confirming your payment…", body: "This usually takes a few seconds." }

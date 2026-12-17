@@ -5,6 +5,7 @@ import { coffeeBeans, roasters, shopifyVariants, subscriptions, type Db } from "
 import { shippingFor, StartSubscriptionInput } from "@propperbrew/shared";
 import { env } from "../../env";
 import { findVariant, purchasable } from "../../payments/basket";
+import { deliveryProblem } from "../../payments/deliverable";
 import { requireStripe, stripe } from "../../payments/stripe";
 import { limitedProcedure, protectedProcedure, router } from "../init";
 
@@ -109,6 +110,7 @@ export const subscriptionsRouter = router({
       intervalWeeks: sub.intervalWeeks,
       pricePence: sub.unitPricePence * sub.quantity + sub.shippingPence,
       nextDeliveryAt: sub.nextDeliveryAt,
+      pausedReason: sub.pausedReason,
       createdAt: sub.createdAt,
       roaster,
       bean,
@@ -120,15 +122,18 @@ export const subscriptionsRouter = router({
     const sub = await findOwn(ctx.db, ctx.user.id, input.id);
     if (sub.status !== "active") throw new TRPCError({ code: "BAD_REQUEST", message: "Only an active subscription can be paused." });
     await requireStripe().subscriptions.update(sub.stripeSubscriptionId, { pause_collection: { behavior: "void" } });
-    await ctx.db.update(subscriptions).set({ status: "paused", updatedAt: new Date() }).where(eq(subscriptions.id, sub.id));
+    await ctx.db.update(subscriptions).set({ status: "paused", pausedReason: null, updatedAt: new Date() }).where(eq(subscriptions.id, sub.id));
     return { status: "paused" as const };
   }),
 
   resume: protectedProcedure.input(z.object({ id: z.uuid() })).mutation(async ({ ctx, input }) => {
     const sub = await findOwn(ctx.db, ctx.user.id, input.id);
     if (sub.status !== "paused") throw new TRPCError({ code: "BAD_REQUEST", message: "Only a paused subscription can be resumed." });
+    // Not while the coffee still can't be sent: they'd be charged for nothing.
+    const problem = await deliveryProblem(ctx.db, sub.id);
+    if (problem?.action === "pause") throw new TRPCError({ code: "BAD_REQUEST", message: `${problem.reason} You can resume once it's back.` });
     await requireStripe().subscriptions.update(sub.stripeSubscriptionId, { pause_collection: "" });
-    await ctx.db.update(subscriptions).set({ status: "active", updatedAt: new Date() }).where(eq(subscriptions.id, sub.id));
+    await ctx.db.update(subscriptions).set({ status: "active", pausedReason: null, updatedAt: new Date() }).where(eq(subscriptions.id, sub.id));
     return { status: "active" as const };
   }),
 

@@ -2,6 +2,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 import { checkouts, orderLines, orders, roasters, subscriptions, type Db } from "@propperbrew/db";
 import { platformFee } from "@propperbrew/shared";
+import { notifyOne } from "../lib/notify";
+import { deliveryProblem, pauseUndeliverable } from "./deliverable";
 import { fulfilCheckout } from "./fulfil";
 import { requireStripe } from "./stripe";
 
@@ -74,9 +76,11 @@ export async function activateSubscription(db: Db, subscriptionId: string, sessi
 
 /** Stripe's view of a subscription changed (paused, resumed, cancelled, renewed). */
 export async function syncSubscription(db: Db, sub: Stripe.Subscription) {
+  const status = statusOf(sub);
   await db
     .update(subscriptions)
-    .set({ status: statusOf(sub), nextDeliveryAt: periodEnd(sub), updatedAt: new Date() })
+    // Running again: whatever paused it is over.
+    .set({ status, nextDeliveryAt: periodEnd(sub), ...(status !== "paused" && { pausedReason: null }), updatedAt: new Date() })
     .where(eq(subscriptions.stripeSubscriptionId, sub.id));
 }
 
@@ -92,6 +96,13 @@ export async function deliverInvoice(db: Db, invoice: Stripe.Invoice) {
   const { sub } = row;
   const subtotal = sub.unitPricePence * sub.quantity;
   const chargeId = await chargeOf(invoice);
+
+  // Can it still be sent? If not, the money goes straight back, before anything's recorded (the
+  // idempotency key makes a retried webhook refund once), and the delivery shows as refunded.
+  const problem = await deliveryProblem(db, sub.id);
+  if (problem) {
+    await requireStripe().refunds.create({ charge: chargeId, metadata: { invoice: invoice.id, reason: problem.reason } }, { idempotencyKey: `refund-${invoice.id}` });
+  }
 
   const checkoutId = await db.transaction(async (tx) => {
     const [checkout] = await tx
@@ -116,7 +127,7 @@ export async function deliverInvoice(db: Db, invoice: Stripe.Invoice) {
         checkoutId: checkout.id,
         userId: sub.userId,
         roasterId: sub.roasterId,
-        status: "paid",
+        status: problem ? "refunded" : "paid",
         subtotalPence: subtotal,
         shippingPence: sub.shippingPence,
         platformFeePence: platformFee(subtotal, row.commissionBps),
@@ -126,5 +137,15 @@ export async function deliverInvoice(db: Db, invoice: Stripe.Invoice) {
     await tx.insert(orderLines).values({ orderId: order!.id, shopifyVariantRowId: sub.shopifyVariantRowId, quantity: sub.quantity, unitPricePence: sub.unitPricePence, title: sub.title });
     return checkout.id;
   });
-  if (checkoutId) await fulfilCheckout(db, checkoutId);
+  if (!checkoutId) return;
+  if (!problem) return fulfilCheckout(db, checkoutId);
+  if (problem.action === "pause") return pauseUndeliverable(db, sub.id, problem.reason);
+  if (sub.userId) {
+    await notifyOne(db, sub.userId, {
+      kind: "subscription",
+      title: "This delivery was skipped",
+      body: `${problem.reason} Your ${sub.title} delivery was skipped and refunded; the next one comes as usual.`,
+      path: "/orders",
+    });
+  }
 }

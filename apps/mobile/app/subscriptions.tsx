@@ -73,7 +73,11 @@ export default function SubscriptionsScreen() {
             {s.quantity} × {s.title.split(" · ")[1]} from {s.roaster.name} · {intervalLabel(s.intervalWeeks).toLowerCase()} · {formatGbp(s.pricePence)} each time
           </Body>
           {s.status === "active" && s.nextDeliveryAt && <Body style={{ fontSize: 15 }}>Next one is paid for and sent on {date.format(s.nextDeliveryAt)}.</Body>}
-          {s.status === "paused" && <Body style={{ fontSize: 15 }}>Paused: nothing is sent or charged until you resume.</Body>}
+          {s.status === "paused" && (
+            <Body style={{ fontSize: 15 }}>
+              {s.pausedReason ? `Paused: ${s.pausedReason} Nothing is sent or charged until it's back.` : "Paused: nothing is sent or charged until you resume."}
+            </Body>
+          )}
           {s.status !== "cancelled" && (
             <View style={{ gap: 8 }}>
               {s.status === "active" ? (

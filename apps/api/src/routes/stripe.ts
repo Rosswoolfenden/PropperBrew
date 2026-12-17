@@ -5,6 +5,7 @@ import type Stripe from "stripe";
 import { roasters } from "@propperbrew/db";
 import { env } from "../env";
 import { db } from "../lib/db";
+import { pauseUndeliverableSubscriptions } from "../payments/deliverable";
 import { markCheckoutExpired, markCheckoutPaid } from "../payments/fulfil";
 import { payoutsReady, stripe } from "../payments/stripe";
 import { activateSubscription, deliverInvoice, syncSubscription } from "../payments/subscriptions";
@@ -56,7 +57,13 @@ stripeRoutes.post("/stripe/webhook", async (c) => {
       break;
         case "account.updated": {
       const account = event.data.object;
-      await db.update(roasters).set({ stripePayoutsEnabled: payoutsReady(account) }).where(eq(roasters.stripeAccountId, account.id));
+      const [roaster] = await db
+        .update(roasters)
+        .set({ stripePayoutsEnabled: payoutsReady(account) })
+        .where(eq(roasters.stripeAccountId, account.id))
+        .returning({ id: roasters.id, payoutsEnabled: roasters.stripePayoutsEnabled });
+      // Can't be paid any more: their subscribers stop being charged.
+      if (roaster && !roaster.payoutsEnabled) await pauseUndeliverableSubscriptions(db, { roasterId: roaster.id });
       break;
     }
   }

@@ -8,7 +8,7 @@ import { fonts, themed, useColors } from "@/theme";
 import { useTRPC } from "@/trpc";
 import { Body, Button, GUTTER, LoadError, Loading } from "@/ui";
 
-const ICON = { new_coffee: "local-cafe", peak: "hourglass-bottom", order_shipped: "local-shipping" } as const;
+const ICON = { new_coffee: "local-cafe", peak: "hourglass-bottom", order_shipped: "local-shipping", subscription: "autorenew" } as const;
 const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** New coffees from roasters you follow, bags at their peak, orders on their way. */
