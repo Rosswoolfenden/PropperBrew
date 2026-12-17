@@ -188,3 +188,6 @@ insert into public.shelf_entries (user_id, coffee_bean_id, roast_date, created_a
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-000000000202', null, now() - interval '1 minute'),
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-000000000212', current_date - 12, now() - interval '2 minutes'),
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-000000000211', current_date - 3, now() - interval '3 minutes');
+
+-- Seeded coffees have been on sale a while: followers were told long ago.
+update public.coffee_beans set announced_at = created_at;

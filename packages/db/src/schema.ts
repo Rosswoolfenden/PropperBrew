@@ -159,6 +159,8 @@ export const coffeeBeans = pgTable(
     avgFlavourScores: jsonb("avg_flavour_scores").$type<FlavourScores>(),
     /** Set when the lot sells out / is deleted on Shopify. Page stays live; buy button hides. */
     isArchived: boolean("is_archived").notNull().default(false),
+    /** When followers were told about it ("New from…"), once it was first on sale. */
+    announcedAt: timestamp("announced_at", { withTimezone: true }),
     /** True once a human has checked the LLM-extracted specs. */
     specsVerified: boolean("specs_verified").notNull().default(false),
     ...timestamps,
@@ -190,6 +192,8 @@ export const shopifyProducts = pgTable(
     /** Hash of title+body_html so we only re-run LLM enrichment when content changes. */
     contentHash: text("content_hash"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Shopify's updated_at for the version synced, so an older update arriving late is ignored. */
+    shopifyUpdatedAt: timestamp("shopify_updated_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("shopify_products_roaster_product_idx").on(t.roasterId, t.shopifyProductId)],
@@ -598,6 +602,8 @@ export const webhookEvents = pgTable(
     topic: text("topic").notNull(),
     payload: jsonb("payload").notNull(),
     attempts: integer("attempts").notNull().default(0),
+    /** Being processed until then: the sweeper and the first try don't both run it. */
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
     processedAt: timestamp("processed_at", { withTimezone: true }),
     error: text("error"),

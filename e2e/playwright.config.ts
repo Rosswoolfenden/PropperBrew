@@ -17,7 +17,7 @@ export default defineConfig({
     launchOptions: { args: ["--host-resolver-rules=MAP host.docker.internal 127.0.0.1"] },
   },
   projects: [
-    { name: "web", testMatch: /(web|accounts|reviews|roasters|search|profiles|checkout|auth|reports|uploads|journal|roaster-reviews|follows|subscriptions|site)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${ports.web}` } },
+    { name: "web", testMatch: /(web|accounts|reviews|roasters|search|profiles|checkout|auth|reports|uploads|journal|roaster-reviews|follows|subscriptions|site|shopify-sync)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${ports.web}` } },
     { name: "mobile", testMatch: "mobile.spec.ts", use: { ...phone, baseURL: `http://localhost:${ports.mobile}` } },
   ],
   webServer: [

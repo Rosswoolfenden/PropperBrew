@@ -141,6 +141,13 @@
       "when": 1797541513504,
       "tag": "20261217210513_refunds_and_disputes",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797542137655,
+      "tag": "20261217211537_shopify_sync_safety",
+      "breakpoints": true
     }
   ]
 }

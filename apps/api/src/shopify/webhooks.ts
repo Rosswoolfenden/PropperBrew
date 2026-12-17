@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { orders, roasters, shopifyProducts, shopifyVariants, webhookEvents } from "@propperbrew/db";
 import { db } from "../lib/db";
 import { pauseUndeliverableSubscriptions } from "../payments/deliverable";
@@ -29,41 +29,49 @@ export async function enqueueWebhook(event: {
   return true;
 }
 
+/** Free to run: not processed, and nobody's running it (or whoever was has stopped: the lock ran out). */
+const unclaimed = and(isNull(webhookEvents.processedAt), or(isNull(webhookEvents.lockedUntil), lt(webhookEvents.lockedUntil, sql`now()`)));
+
 async function processWebhook(eventId: string): Promise<void> {
-  // Claim the event so the sweeper and the immediate path don't both run it.
+  // Claim it for a while, so the sweeper and the first try never run it at the same time (a slow
+  // enrichment would otherwise be run twice, and burn its tries).
   const [event] = await db
     .update(webhookEvents)
-    .set({ attempts: sql`${webhookEvents.attempts} + 1` })
-    .where(and(eq(webhookEvents.eventId, eventId), isNull(webhookEvents.processedAt)))
+    .set({ attempts: sql`${webhookEvents.attempts} + 1`, lockedUntil: sql`now() + interval '5 minutes'` })
+    .where(and(eq(webhookEvents.eventId, eventId), unclaimed))
     .returning();
   if (!event) return;
   try {
     await handleTopic(event.topic, event.shopDomain, event.payload);
-    await db.update(webhookEvents).set({ processedAt: new Date(), error: null }).where(eq(webhookEvents.eventId, eventId));
+    await db.update(webhookEvents).set({ processedAt: new Date(), error: null, lockedUntil: null }).where(eq(webhookEvents.eventId, eventId));
   } catch (err) {
     console.error(`Webhook ${event.topic} (${eventId}) from ${event.shopDomain} failed`, err);
     await db
       .update(webhookEvents)
-      .set({ error: err instanceof Error ? err.message : String(err) })
+      .set({ error: err instanceof Error ? err.message : String(err), lockedUntil: null })
       .where(eq(webhookEvents.eventId, eventId));
   }
 }
 
 /** Retries failed / interrupted events (e.g. the machine restarted mid-enrichment). */
 export function startWebhookSweeper(intervalMs = 60_000): NodeJS.Timeout {
+  let running = false;
   return setInterval(async () => {
-    const stale = await db
-      .select({ eventId: webhookEvents.eventId })
-      .from(webhookEvents)
-      .where(
-        and(
-          isNull(webhookEvents.processedAt),
-          lt(webhookEvents.attempts, MAX_ATTEMPTS),
-          lt(webhookEvents.receivedAt, sql`now() - interval '1 minute'`),
-        ),
-      )
-      .limit(20);
-    for (const { eventId } of stale) await processWebhook(eventId);
+    // One sweep at a time: a slow one mustn't overlap the next.
+    if (running) return;
+    running = true;
+    try {
+      const stale = await db
+        .select({ eventId: webhookEvents.eventId })
+        .from(webhookEvents)
+        .where(and(unclaimed, lt(webhookEvents.attempts, MAX_ATTEMPTS), lt(webhookEvents.receivedAt, sql`now() - interval '1 minute'`)))
+        .limit(20);
+      for (const { eventId } of stale) await processWebhook(eventId);
+    } catch (err) {
+      console.error("Webhook sweeper failed:", err);
+    } finally {
+      running = false;
+    }
   }, intervalMs);
 }
 
@@ -118,16 +126,27 @@ async function handleTopic(topic: string, shopDomain: string, payload: any): Pro
 
 async function findOrder(shopDomain: string, shopifyOrderId: string) {
   const roaster = await roasterForShop(shopDomain);
+  // We keep the id orderCreate gave us (gid://shopify/Order/123); webhooks say just 123.
   return db.query.orders.findFirst({
-    where: and(eq(orders.roasterId, roaster.id), eq(orders.shopifyOrderId, shopifyOrderId)),
+    where: and(eq(orders.roasterId, roaster.id), inArray(orders.shopifyOrderId, [shopifyOrderId, `gid://shopify/Order/${shopifyOrderId}`])),
   });
 }
+
+/** Which statuses each fulfilment news can move an order on from: forwards only, never past refunded. */
+const FULFILLED_FROM = {
+  partially_fulfilled: ["pushed_to_shopify"],
+  fulfilled: ["pushed_to_shopify", "partially_fulfilled"],
+} as const;
 
 async function markOrderFulfilled(shopDomain: string, shopifyOrderId: string, status: "fulfilled" | "partially_fulfilled") {
   // Orders placed directly on the roaster's own store aren't ours — ignore them.
   const order = await findOrder(shopDomain, shopifyOrderId);
   if (!order) return;
-  await db.update(orders).set({ status }).where(eq(orders.id, order.id));
+  // A late "partially fulfilled" doesn't undo "fulfilled", and nothing undoes "refunded".
+  await db
+    .update(orders)
+    .set({ status, updatedAt: new Date() })
+    .where(and(eq(orders.id, order.id), inArray(orders.status, [...FULFILLED_FROM[status]])));
 }
 
 async function notifyShipped(shopDomain: string, shopifyOrderId: string) {

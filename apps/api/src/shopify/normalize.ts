@@ -16,6 +16,8 @@ export type NormalizedProduct = {
   title: string;
   handle: string | null;
   status: string | null;
+  /** When Shopify last changed it, to ignore updates that arrive after a newer one. */
+  updatedAt: Date | null;
   bodyHtml: string;
   imageUrl: string | null;
   variants: NormalizedVariant[];
@@ -43,6 +45,7 @@ export type RestProduct = {
   title: string;
   handle?: string;
   status?: string;
+  updated_at?: string;
   body_html?: string | null;
   image?: { src: string } | null;
   images?: { src: string }[];
@@ -55,6 +58,7 @@ export function fromRestProduct(p: RestProduct): NormalizedProduct {
     title: p.title,
     handle: p.handle ?? null,
     status: p.status ?? null,
+    updatedAt: p.updated_at ? new Date(p.updated_at) : null,
     bodyHtml: p.body_html ?? "",
     imageUrl: p.image?.src ?? p.images?.[0]?.src ?? null,
     variants: (p.variants ?? []).map((v) => {
@@ -84,6 +88,7 @@ export const PRODUCTS_QUERY = /* GraphQL */ `
         title
         handle
         status
+        updatedAt
         descriptionHtml
         featuredImage { url }
         variants(first: 100) {
@@ -110,6 +115,7 @@ export type GqlProductsPage = {
       title: string;
       handle: string;
       status: string;
+      updatedAt?: string;
       descriptionHtml: string;
       featuredImage: { url: string } | null;
       variants: {
@@ -133,6 +139,7 @@ export function fromGqlProduct(p: GqlProductsPage["products"]["nodes"][number]):
     title: p.title,
     handle: p.handle,
     status: p.status.toLowerCase(),
+    updatedAt: p.updatedAt ? new Date(p.updatedAt) : null,
     bodyHtml: p.descriptionHtml,
     imageUrl: p.featuredImage?.url ?? null,
     variants: p.variants.nodes.map((v) => {

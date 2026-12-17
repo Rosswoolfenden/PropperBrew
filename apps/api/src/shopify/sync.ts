@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { coffeeBeans, roasterFollows, roasters, shopifyProducts, shopifyVariants } from "@propperbrew/db";
 import { slugify, type ExtractedBeanSpecs } from "@propperbrew/shared";
 import { env } from "../env";
@@ -39,44 +39,62 @@ function specsToColumns(specs: ExtractedBeanSpecs) {
 
 /**
  * Resolve which canonical CoffeeBean a Shopify product currently represents.
- * Roasters often reuse one product for successive seasonal lots, so a name change
- * means a *new* bean (the old one is archived, keeping its reviews and recipes).
- * Returns `null` for non-coffee products (merch, equipment, gift cards).
+ * Roasters often reuse one product for successive seasonal lots, so a *title* change means a new
+ * bean (the old one is archived, keeping its reviews and recipes). Any other edit updates the same
+ * bean: a reworded description isn't a new coffee. Returns a null bean for non-coffee products
+ * (merch, equipment, gift cards). `settled` is false when the specs couldn't be read this time,
+ * so they're tried again on the next update.
  */
 async function resolveBean(
   roaster: Roaster,
   product: NormalizedProduct,
   existing: typeof shopifyProducts.$inferSelect | undefined,
-): Promise<string | null> {
+): Promise<{ beanId: string | null; settled: boolean }> {
   const hash = contentHash(product);
-  if (existing && existing.contentHash === hash) return existing.coffeeBeanId;
+  if (existing && existing.contentHash === hash) return { beanId: existing.coffeeBeanId, settled: true };
+  const sameLot = existing?.coffeeBeanId && existing.title === product.title ? existing.coffeeBeanId : null;
 
   let specs: ExtractedBeanSpecs | null = null;
   if (env.ANTHROPIC_API_KEY) {
-    specs = await extractBeanSpecs({
-      roasterName: roaster.name,
-      title: product.title,
-      bodyHtml: product.bodyHtml,
-      variantTitles: product.variants.map((v) => v.title),
-    });
-    if (!specs.isCoffeeBean) return null;
+    try {
+      specs = await extractBeanSpecs({
+        roasterName: roaster.name,
+        title: product.title,
+        bodyHtml: product.bodyHtml,
+        variantTitles: product.variants.map((v) => v.title),
+      });
+    } catch (err) {
+      // A coffee we know: prices and stock still sync, and the specs are tried again next time.
+      if (existing?.coffeeBeanId) {
+        console.error(`Couldn't read specs for ${product.title}; syncing the rest:`, err);
+        return { beanId: existing.coffeeBeanId, settled: false };
+      }
+      // A new product: we can't tell yet whether it's coffee, so the webhook is retried.
+      throw err;
+    }
+    if (!specs.isCoffeeBean) return { beanId: null, settled: true };
+  }
+
+  const columns = specs ? specsToColumns(specs) : {};
+  const content = { description: product.bodyHtml, imageUrl: product.imageUrl };
+
+  if (sameLot) {
+    const bean = await db.query.coffeeBeans.findFirst({ where: eq(coffeeBeans.id, sameLot), columns: { specsVerified: true } });
+    // Don't clobber specs a human has verified.
+    await db.update(coffeeBeans).set({ ...content, ...(bean?.specsVerified ? {} : columns) }).where(eq(coffeeBeans.id, sameLot));
+    return { beanId: sameLot, settled: true };
   }
 
   const name = specs?.beanName?.trim() || product.title;
   const slug = slugify(name);
-  const columns = specs ? specsToColumns(specs) : {};
-
-  const content = { description: product.bodyHtml, imageUrl: product.imageUrl };
-
   const match = await db.query.coffeeBeans.findFirst({
     where: and(eq(coffeeBeans.roasterId, roaster.id), eq(coffeeBeans.slug, slug)),
   });
   let beanId: string;
   if (match) {
-    // Don't clobber specs a human has verified.
     await db
       .update(coffeeBeans)
-      .set({ ...content, isArchived: false, ...(match.specsVerified ? {} : columns) })
+      .set({ ...content, ...(match.specsVerified ? {} : columns) })
       .where(eq(coffeeBeans.id, match.id));
     beanId = match.id;
   } else {
@@ -85,25 +103,52 @@ async function resolveBean(
       .values({ roasterId: roaster.id, slug, name, ...content, ...columns })
       .returning({ id: coffeeBeans.id });
     beanId = created!.id;
-    justCreated.add(beanId);
   }
 
-  if (existing?.coffeeBeanId && existing.coffeeBeanId !== beanId) {
-    await db.update(coffeeBeans).set({ isArchived: true }).where(eq(coffeeBeans.id, existing.coffeeBeanId));
-    // Subscribers to the old lot stop being charged for it.
-    await pauseUndeliverableSubscriptions(db, { beanIds: [existing.coffeeBeanId] });
-  }
-  return beanId;
+  // A new lot: the old one is archived, unless another product is still selling it.
+  if (existing?.coffeeBeanId && existing.coffeeBeanId !== beanId) await archiveIfUnsold(existing.coffeeBeanId, existing.id);
+  return { beanId, settled: true };
 }
 
-/** Beans resolveBean has just made, so syncProduct can tell followers once the bag is buyable. */
-const justCreated = new Set<string>();
+/**
+ * Archive a coffee if none of its products is still on sale (two products can be the same coffee,
+ * e.g. a bag and a bigger bag listed separately). Its subscribers stop being charged for it.
+ * `except`: a product that's moving to another coffee.
+ */
+async function archiveIfUnsold(beanId: string, except?: string) {
+  const onSale = await db.query.shopifyProducts.findFirst({
+    where: and(
+      eq(shopifyProducts.coffeeBeanId, beanId),
+      isNull(shopifyProducts.deletedAt),
+      or(isNull(shopifyProducts.status), eq(shopifyProducts.status, "active")),
+      except ? ne(shopifyProducts.id, except) : undefined,
+    ),
+    columns: { id: true },
+  });
+  if (onSale) return;
+  await db.update(coffeeBeans).set({ isArchived: true }).where(eq(coffeeBeans.id, beanId));
+  await pauseUndeliverableSubscriptions(db, { beanIds: [beanId] });
+}
 
-/** "New from Hackney Heights": tell the roaster's followers about a new coffee they can buy. */
-async function announceNewCoffee(roaster: Roaster, beanId: string) {
-  const bean = await db.query.coffeeBeans.findFirst({ where: eq(coffeeBeans.id, beanId), columns: { name: true, slug: true, isArchived: true } });
-  const buyable = await db.query.shopifyVariants.findFirst({ where: and(eq(shopifyVariants.coffeeBeanId, beanId), eq(shopifyVariants.inStock, true)), columns: { id: true } });
-  if (!bean || bean.isArchived || !buyable) return;
+/**
+ * "New from Hackney Heights": tell the roaster's followers about a coffee the first time it's on
+ * sale, whether that's when it's created or when a draft is published later. Once per coffee.
+ */
+async function announceIfNew(roaster: Roaster, beanId: string) {
+  const bean = await db.query.coffeeBeans.findFirst({ where: eq(coffeeBeans.id, beanId), columns: { name: true, slug: true, isArchived: true, announcedAt: true } });
+  if (!bean || bean.announcedAt || bean.isArchived) return;
+  const buyable = await db.query.shopifyVariants.findFirst({
+    where: and(eq(shopifyVariants.coffeeBeanId, beanId), or(eq(shopifyVariants.inStock, true), eq(shopifyVariants.alwaysAvailable, true))),
+    columns: { id: true },
+  });
+  if (!buyable) return;
+  // Claimed first, so two syncs at once announce it once.
+  const [claimed] = await db
+    .update(coffeeBeans)
+    .set({ announcedAt: new Date() })
+    .where(and(eq(coffeeBeans.id, beanId), isNull(coffeeBeans.announcedAt)))
+    .returning({ id: coffeeBeans.id });
+  if (!claimed) return;
   const followers = await db.select({ userId: roasterFollows.userId }).from(roasterFollows).where(eq(roasterFollows.roasterId, roaster.id));
   await notify(
     db,
@@ -121,8 +166,18 @@ export async function syncProduct(roaster: Roaster, product: NormalizedProduct):
     ),
   });
 
-  const beanId = await resolveBean(roaster, product, existing);
+  // Older than what we have (it arrived late, or is a retry), or from before the product was
+  // deleted: ignore it, or it would bring back old prices or the deleted coffee.
+  if (existing && product.updatedAt) {
+    if (existing.shopifyUpdatedAt && product.updatedAt < existing.shopifyUpdatedAt) return;
+    if (existing.deletedAt && product.updatedAt <= existing.deletedAt) return;
+  }
+
+  const { beanId, settled } = await resolveBean(roaster, product, existing);
   const active = product.status === null || product.status === "active";
+  // Specs not read this time: keep the old hash, so the next update tries again.
+  const hash = settled ? contentHash(product) : (existing?.contentHash ?? null);
+  const shopifyUpdatedAt = product.updatedAt ?? existing?.shopifyUpdatedAt ?? null;
 
   const [row] = await db
     .insert(shopifyProducts)
@@ -133,7 +188,8 @@ export async function syncProduct(roaster: Roaster, product: NormalizedProduct):
       handle: product.handle,
       title: product.title,
       status: product.status,
-      contentHash: contentHash(product),
+      contentHash: hash,
+      shopifyUpdatedAt,
     })
     .onConflictDoUpdate({
       target: [shopifyProducts.roasterId, shopifyProducts.shopifyProductId],
@@ -142,16 +198,17 @@ export async function syncProduct(roaster: Roaster, product: NormalizedProduct):
         handle: product.handle,
         title: product.title,
         status: product.status,
-        contentHash: contentHash(product),
+        contentHash: hash,
+        shopifyUpdatedAt,
         deletedAt: null,
       },
     })
     .returning({ id: shopifyProducts.id });
 
   if (beanId) {
-    await db.update(coffeeBeans).set({ isArchived: !active }).where(eq(coffeeBeans.id, beanId));
-    // Drafted or archived on Shopify: subscribers stop being charged for it.
-    if (!active) await pauseUndeliverableSubscriptions(db, { beanIds: [beanId] });
+    // On sale again, or drafted/archived on Shopify (archived here only if no other product sells it).
+    if (active) await db.update(coffeeBeans).set({ isArchived: false }).where(eq(coffeeBeans.id, beanId));
+    else await archiveIfUnsold(beanId);
   }
 
   for (const v of product.variants) {
@@ -172,9 +229,7 @@ export async function syncProduct(roaster: Roaster, product: NormalizedProduct):
     await db.insert(shopifyVariants).values(values).onConflictDoUpdate({ target: shopifyVariants.shopifyVariantId, set: update });
   }
 
-  if (beanId && justCreated.delete(beanId)) {
-    await announceNewCoffee(roaster, beanId).catch((err) => console.error("Couldn't tell followers about a new coffee:", err));
-  }
+  if (beanId) await announceIfNew(roaster, beanId).catch((err) => console.error("Couldn't tell followers about a new coffee:", err));
 
   // Variants removed on Shopify: keep the row (order history references it) but make it unbuyable,
   // including roast-to-order ones that never run out.
@@ -198,11 +253,8 @@ export async function archiveProduct(roasterId: string, shopifyProductId: string
     .where(and(eq(shopifyProducts.roasterId, roasterId), eq(shopifyProducts.shopifyProductId, shopifyProductId)))
     .returning();
   if (!product) return;
-  await db.update(shopifyVariants).set({ inStock: false }).where(eq(shopifyVariants.shopifyProductRowId, product.id));
-  if (product.coffeeBeanId) {
-    await db.update(coffeeBeans).set({ isArchived: true }).where(eq(coffeeBeans.id, product.coffeeBeanId));
-    await pauseUndeliverableSubscriptions(db, { beanIds: [product.coffeeBeanId] });
-  }
+  await db.update(shopifyVariants).set({ inStock: false, alwaysAvailable: false }).where(eq(shopifyVariants.shopifyProductRowId, product.id));
+  if (product.coffeeBeanId) await archiveIfUnsold(product.coffeeBeanId);
 }
 
 /** inventory_levels/update only identifies the inventory item, not the variant. */
